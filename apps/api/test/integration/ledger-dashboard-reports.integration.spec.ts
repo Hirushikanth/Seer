@@ -1360,4 +1360,112 @@ describe('dashboard and reports (PostgreSQL 16)', () => {
       dashboard.recent.map((item) => item.id),
     );
   });
+
+  it("isolates dashboard, reports and export across tenants", async () => {
+    const alice = await signupLedgerUser(app);
+    const aliceAccount = await insertAccountFixture(pools, alice.userId, {
+      currency: 'LKR',
+      name: 'Alice Secret Account',
+    });
+    const aliceCategory = await insertCategoryFixture(pools, alice.userId, {
+      kind: 'EXPENSE',
+      name: 'Alice Secret Category',
+    });
+    const aliceExpense = await postExpense(alice.client, {
+      date: '2025-02-10',
+      accountId: aliceAccount.id,
+      categoryId: aliceCategory.id,
+      amount: '12.50',
+    });
+    const aliceBudget = await createBudget(alice.client, {
+      month: '2025-02-01',
+      categoryId: null,
+      limit: '100.00',
+    });
+
+    const bob = await signupLedgerUser(app);
+
+    const dashboardRes = await bob.client.get('/api/v1/dashboard?month=2025-02-01');
+    expect(dashboardRes.status).toBe(200);
+    const bobDashboard = dashboardRes.body as DashboardBody;
+    const zero = { amount: '0.00', currency: 'LKR', uncovered: [] };
+    expect(bobDashboard.accounts).toEqual([]);
+    expect(bobDashboard.netWorth).toEqual(zero);
+    expect(bobDashboard.exchangeDifference).toEqual(zero);
+    expect(bobDashboard.income).toEqual(zero);
+    expect(bobDashboard.expenses).toEqual(zero);
+    expect(bobDashboard.netCashFlow).toEqual(zero);
+    expect(bobDashboard.spendingByCategory).toEqual([]);
+    expect(bobDashboard.recent).toEqual([]);
+    expect(bobDashboard.budgets).toEqual([]);
+    expect(bobDashboard.ratesUsed).toEqual([]);
+    const dashboardText = JSON.stringify(bobDashboard);
+    for (const forbidden of [
+      alice.userId,
+      aliceAccount.id,
+      aliceCategory.id,
+      aliceExpense.id,
+      aliceBudget.id,
+      'Alice Secret',
+    ]) {
+      expect(dashboardText).not.toContain(forbidden);
+    }
+
+    const incomeExpenseRes = await bob.client.get(
+      '/api/v1/reports/income-expense?from=2025-02-01&to=2025-02-28&interval=month',
+    );
+    expect(incomeExpenseRes.status).toBe(200);
+    const incomeExpense = incomeExpenseRes.body as IncomeExpenseBody;
+    expect(incomeExpense.periods).toHaveLength(1);
+    expect(incomeExpense.periods[0]).toMatchObject({
+      from: '2025-02-01',
+      to: '2025-02-28',
+      income: zero,
+      expenses: zero,
+      netCashFlow: zero,
+    });
+    expect(incomeExpense.ratesUsed).toEqual([]);
+
+    const categoriesRes = await bob.client.get(
+      '/api/v1/reports/categories?from=2025-02-01&to=2025-02-28',
+    );
+    expect(categoriesRes.status).toBe(200);
+    expect(categoriesRes.body).toEqual({ items: [], ratesUsed: [] });
+
+    const balanceRes = await bob.client.get(
+      '/api/v1/reports/balance-history?from=2025-02-01&to=2025-02-28&interval=month',
+    );
+    expect(balanceRes.status).toBe(200);
+    const balance = balanceRes.body as BalanceReportBody;
+    for (const point of balance.points) {
+      expect(point.netWorth).toEqual(zero);
+      expect(point.exchangeDifference).toEqual(zero);
+    }
+    expect(balance.ratesUsed).toEqual([]);
+    const reportsText = JSON.stringify([incomeExpenseRes.body, categoriesRes.body, balanceRes.body]);
+    for (const forbidden of [alice.userId, aliceAccount.id, aliceCategory.id, aliceExpense.id]) {
+      expect(reportsText).not.toContain(forbidden);
+    }
+
+    const exportRes = await bob.client.post('/api/v1/profile/export', { format: 'json' });
+    expect(exportRes.status).toBe(200);
+    const exportText = JSON.stringify(exportRes.body);
+    for (const forbidden of [
+      alice.userId,
+      aliceAccount.id,
+      aliceCategory.id,
+      aliceExpense.id,
+      aliceBudget.id,
+      'Alice Secret',
+    ]) {
+      expect(exportText).not.toContain(forbidden);
+    }
+
+    // Sanity check: the seeded tenant still sees its own data.
+    const aliceDashboardRes = await alice.client.get('/api/v1/dashboard?month=2025-02-01');
+    expect(aliceDashboardRes.status).toBe(200);
+    const aliceDashboard = aliceDashboardRes.body as DashboardBody;
+    expect(aliceDashboard.expenses).toEqual({ amount: '12.50', currency: 'LKR', uncovered: [] });
+    expect(aliceDashboard.accounts).toHaveLength(1);
+  });
 });

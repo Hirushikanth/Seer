@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { Alert } from './components/Alert';
 import { AppShell } from './components/AppShell';
 import { Link, Routes } from './components/Router';
 import { ErrorState, LoadingState } from './components/States';
@@ -125,16 +124,12 @@ export function App() {
     return <Redirect to={DEFAULT_ROUTE_PATH} />;
   }
 
-  const pendingReset = session.pendingDeviceReset;
   return (
-    <AppShell user={session.user} onSignOut={session.signOut}>
-      {pendingReset !== null && pendingReset.status === 'PENDING' ? (
-        <Alert variant="warning" title="Trusted-device reset pending" className="mb-4">
-          A password reset was requested from a trusted device. It takes effect at{' '}
-          {pendingReset.effectiveAt}. Signing in with your password, or using a recovery code,
-          cancels it.
-        </Alert>
-      ) : null}
+    <AppShell
+      user={session.user}
+      pendingDeviceReset={session.pendingDeviceReset}
+      onSignOut={session.signOut}
+    >
       <Routes routes={APP_ROUTES} fallback={<NotFound />} />
     </AppShell>
   );

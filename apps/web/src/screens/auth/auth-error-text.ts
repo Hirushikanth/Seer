@@ -9,7 +9,7 @@ export interface AuthErrorTextOptions {
 export function authErrorText(error: unknown, options: AuthErrorTextOptions = {}): string {
   if (isApiError(error)) {
     if (error.status === 423 || error.code === 'PROFILE_SUSPENDED') {
-      return 'This profile is suspended because the deletion grace period ended. It can no longer be recovered by signing in.';
+      return 'This account is closed because the deletion grace period ended. Data deletion is in progress, and signing in is no longer possible.';
     }
     if (error.status === 429 || error.code === 'RATE_LIMITED') return describeRateLimit(error);
     if (error.code === 'INVALID_CREDENTIALS') {

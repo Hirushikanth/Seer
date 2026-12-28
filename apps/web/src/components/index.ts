@@ -1,6 +1,7 @@
 export { Alert, type AlertProps, type AlertVariant } from './Alert';
 export { Button, type ButtonProps, type ButtonVariant } from './Button';
 export { Checkbox, type CheckboxProps } from './Checkbox';
+export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';
 export { DateInput, type DateInputProps } from './DateInput';
 export { Dialog, type DialogProps } from './Dialog';
 export { FieldError, type FieldErrorProps } from './FieldError';

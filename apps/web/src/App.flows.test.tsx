@@ -127,13 +127,14 @@ function makeUser(preferences: Partial<User['preferences']> = {}): User {
   };
 }
 
-function sessionView(user: User): SessionView {
+function sessionView(user: User, overrides: Partial<SessionView> = {}): SessionView {
   return {
     user,
     csrfToken: 'csrf-flows',
     reauthenticatedUntil: null,
     expiresAt: '2026-12-31T00:00:00.000Z',
     pendingDeviceReset: null,
+    ...overrides,
   };
 }
 
@@ -141,6 +142,7 @@ interface FlowApiOptions {
   readonly user?: User;
   readonly transactions?: readonly TransactionDto[];
   readonly drafts?: () => readonly DraftDto[];
+  readonly devices?: readonly unknown[];
 }
 
 function installFlowApi(options: FlowApiOptions = {}): void {
@@ -223,7 +225,14 @@ function installFlowApi(options: FlowApiOptions = {}): void {
             ],
           } as never;
         case '/trusted-devices':
-          return { items: [] } as never;
+          return { items: options.devices ?? [] } as never;
+        case '/auth/device-reset':
+          throw new ApiError({
+            status: 404,
+            code: 'NOT_FOUND',
+            message: 'No device reset request exists.',
+            requestId: 'req-reset-404',
+          });
         default:
           if (path.startsWith('/transactions/')) {
             const id = path.slice('/transactions/'.length);
@@ -661,5 +670,192 @@ describe('Security settings password-change flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(await screen.findByText('Password changed')).toBeInTheDocument();
     await waitFor(() => expect(fetchSession).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('Trusted-device reset flow', () => {
+  const PENDING_RESET = {
+    status: 'PENDING' as const,
+    requestedAt: '2026-12-29T00:00:00.000Z',
+    effectiveAt: '2030-12-31T00:00:00.000Z',
+    expiresAt: '2031-01-07T00:00:00.000Z',
+  };
+
+  it('requests a reset from the security screen and shows the persistent banner in every active session', async () => {
+    const user = makeUser();
+    installFlowApi({
+      user,
+      devices: [
+        {
+          id: 'dev-flow-1',
+          name: 'Flow browser',
+          platform: 'macOS',
+          current: true,
+          lastUsedAt: '2026-12-28T10:00:00.000Z',
+          expiresAt: '2027-03-28T10:00:00.000Z',
+        },
+      ],
+    });
+    vi.mocked(fetchSession)
+      .mockResolvedValueOnce(sessionView(user))
+      .mockResolvedValue(sessionView(user, { pendingDeviceReset: PENDING_RESET }));
+    vi.mocked(apiPost).mockResolvedValue(PENDING_RESET as never);
+
+    renderAppAt('/settings/security');
+    await screen.findByRole('heading', { level: 1, name: 'Security' });
+    await waitFor(() =>
+      expect(screen.queryByText('Loading reset status…')).not.toBeInTheDocument(),
+    );
+    const resetRegion = screen.getByRole('region', {
+      name: 'Password reset from a trusted device',
+    });
+    const request = within(resetRegion).getByRole('button', { name: 'Request password reset' });
+    expect(request).toBeEnabled();
+    fireEvent.click(request);
+
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/auth/device-reset', undefined, {
+        skipSessionEvents: true,
+      }),
+    );
+    await waitFor(() => expect(fetchSession).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('Trusted-device reset pending')).toBeInTheDocument();
+    expect(screen.getByText('Trusted-device reset pending').closest('[role="alert"]')).toHaveTextContent(
+      'It becomes effective at 31/12/2030 05:30',
+    );
+    expect(within(resetRegion).getByText('Pending')).toBeInTheDocument();
+
+    // Navigating to another screen keeps the banner (persistent across every active session).
+    fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }));
+    await screen.findByRole('heading', { level: 1, name: 'Dashboard' });
+    expect(screen.getByText('Trusted-device reset pending')).toBeInTheDocument();
+  });
+
+  it('completes a reset from the requesting device, shows fresh recovery codes once and returns to sign-in', async () => {
+    const user = makeUser();
+    installFlowApi({
+      user,
+      devices: [
+        {
+          id: 'dev-flow-1',
+          name: 'Flow browser',
+          platform: 'macOS',
+          current: true,
+          lastUsedAt: '2026-12-28T10:00:00.000Z',
+          expiresAt: '2027-03-28T10:00:00.000Z',
+        },
+      ],
+    });
+    const effectiveAt = new Date(Date.now() - 60_000).toISOString();
+    const reset = {
+      status: 'PENDING' as const,
+      requestedAt: '2026-12-01T00:00:00.000Z',
+      effectiveAt,
+      expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    };
+    vi.mocked(fetchSession)
+      .mockResolvedValueOnce(sessionView(user))
+      .mockRejectedValue(
+        new ApiError({ status: 401, code: 'UNAUTHENTICATED', message: 'Authentication is required.' }),
+      );
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      if (path === '/meta/legal') {
+        return { termsVersion: '2026-01', privacyNoticeVersion: '2026-01' } as never;
+      }
+      if (path === '/sessions') return { items: [] } as never;
+      if (path === '/trusted-devices') {
+        return {
+          items: [
+            {
+              id: 'dev-flow-1',
+              name: 'Flow browser',
+              platform: 'macOS',
+              current: true,
+              lastUsedAt: '2026-12-28T10:00:00.000Z',
+              expiresAt: '2027-03-28T10:00:00.000Z',
+            },
+          ],
+        } as never;
+      }
+      if (path === '/auth/device-reset') return reset as never;
+      throw new Error(`Unexpected GET ${path}`);
+    });
+    const codes = [
+      'ABCDEFGHIJKLMNOPQRSTUVWXY2',
+      'BCDEFGHIJKLMNOPQRSTUVWXY23',
+      'CDEFGHIJKLMNOPQRSTUVWXY234',
+      'DEFGHIJKLMNOPQRSTUVWXY2345',
+      'EFGHIJKLMNOPQRSTUVWXY23456',
+      'FGHIJKLMNOPQRSTUVWXY234567',
+      'GHIJKLMNOPQRSTUVWXY2345672',
+      'HIJKLMNOPQRSTUVWXY23456723',
+      'IJKLMNOPQRSTUVWXY234567234',
+      'JKLMNOPQRSTUVWXY2345672345',
+    ];
+    vi.mocked(apiPost).mockResolvedValue({ recoveryCodes: codes } as never);
+
+    renderAppAt('/settings/security');
+    await screen.findByRole('heading', { level: 1, name: 'Security' });
+    const submit = await screen.findByRole('button', { name: 'Set new password' });
+    fireEvent.change(screen.getByLabelText('New password for device reset'), {
+      target: { value: 'correct horse battery staple' },
+    });
+    fireEvent.change(screen.getByLabelText('Confirm new password for device reset'), {
+      target: { value: 'correct horse battery staple' },
+    });
+    fireEvent.click(submit);
+
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith(
+        '/auth/device-reset/complete',
+        { newPassword: 'correct horse battery staple' },
+        { skipSessionEvents: true },
+      ),
+    );
+    const list = await screen.findByRole('list', { name: 'Recovery codes' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(10);
+    fireEvent.click(screen.getByRole('checkbox', { name: /stored these recovery codes/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to sign in' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/signin');
+  });
+});
+
+describe('Profile deletion flow', () => {
+  it('schedules deletion, shows requestedAt/effectiveAt and continues to the sign-in screen', async () => {
+    const user = makeUser();
+    installFlowApi({ user });
+    vi.mocked(apiPost).mockResolvedValue({
+      requestedAt: '2026-12-29T00:00:00.000Z',
+      effectiveAt: '2027-01-28T00:00:00.000Z',
+    } as never);
+
+    renderAuthenticated('/settings/security', user);
+    await screen.findByRole('heading', { level: 1, name: 'Security' });
+    await waitFor(() =>
+      expect(screen.queryByText('Loading trusted devices…')).not.toBeInTheDocument(),
+    );
+    fireEvent.change(screen.getByLabelText('Account password'), {
+      target: { value: 'my current password' },
+    });
+    fireEvent.change(screen.getByLabelText('Type DELETE MY ACCOUNT to confirm'), {
+      target: { value: 'DELETE MY ACCOUNT' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Close my profile' }));
+
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/profile/deletion', {
+        password: 'my current password',
+        confirm: 'DELETE MY ACCOUNT',
+      }),
+    );
+    expect(await screen.findByText('Profile deletion scheduled')).toBeInTheDocument();
+    expect(screen.getByText('29/12/2026 05:30')).toBeInTheDocument();
+    expect(screen.getByText('28/01/2027 05:30')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to sign in' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/signin');
+    expect(endSession).toHaveBeenCalled();
   });
 });

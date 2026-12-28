@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { Link } from '../../components/Router';
@@ -24,6 +25,7 @@ export function SignInScreen() {
   const [formError, setFormError] = useState<unknown>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pending, setPending] = useState<SigninResult | null>(null);
+  const [suspended, setSuspended] = useState(false);
 
   function clearError(field: keyof FieldErrors): void {
     setErrors((previous) => {
@@ -48,13 +50,17 @@ export function SignInScreen() {
     setSubmitting(true);
     try {
       const result = await signIn({ username: normalizeUsername(username), password });
-      if (result.recoveryCodes !== null) {
+      if (result.deletionCancelled && result.recoveryCodes !== null) {
         setPending(result);
       } else {
         establishSession(result);
       }
     } catch (error) {
-      if (isApiError(error) && error.code === 'VALIDATION_FAILED') {
+      if (isApiError(error) && (error.status === 423 || error.code === 'PROFILE_SUSPENDED')) {
+        setSuspended(true);
+        setPassword('');
+        setFormError(null);
+      } else if (isApiError(error) && error.code === 'VALIDATION_FAILED') {
         const mapped: FieldErrors = {};
         const usernameError = error.fieldError('username');
         if (usernameError !== null) mapped.username = usernameError;
@@ -70,6 +76,19 @@ export function SignInScreen() {
     }
   }
 
+  if (suspended) {
+    return (
+      <AuthLayout title="Sign in" subtitle="This account is closed.">
+        <Alert variant="error" title="Account closed">
+          <p>
+            This account is closed because the deletion grace period ended. Data deletion is in
+            progress, and signing in is no longer possible. The deletion cannot be cancelled.
+          </p>
+        </Alert>
+      </AuthLayout>
+    );
+  }
+
   if (pending !== null && pending.recoveryCodes !== null) {
     return (
       <AuthLayout
@@ -79,11 +98,18 @@ export function SignInScreen() {
         <RecoveryCodesPanel
           codes={pending.recoveryCodes}
           intro={
-            <p>
-              Signing in cancelled the scheduled deletion of{' '}
-              <strong>{pending.user.username}</strong>. A new set of recovery codes has been
-              issued and replaces any earlier set. Save them before continuing.
-            </p>
+            <>
+              <Alert variant="success" title="Deletion cancelled">
+                <p>
+                  Signing in with your password cancelled the scheduled deletion of{' '}
+                  <strong>{pending.user.username}</strong>, and your access has been restored.
+                </p>
+              </Alert>
+              <p className="mt-3">
+                A new set of recovery codes has been issued and replaces any earlier set. Save them
+                before continuing.
+              </p>
+            </>
           }
           continueLabel="Continue to Seer"
           onContinue={() => establishSession(pending)}

@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { Button, Dialog } from '../../components';
+import type { ReactNode } from 'react';
+import { ConfirmDialog as SharedConfirmDialog } from '../../components';
 import { MutationErrorAlert } from './MutationErrorAlert';
 import type { BudgetErrorContext } from './budget-payload';
 
@@ -15,9 +15,8 @@ export interface ConfirmDialogProps {
   readonly onConfirm: () => Promise<void>;
 }
 
-// Confirmation dialog for budget deletion. Focus starts on Cancel for destructive safety,
-// Tab stays trapped by Dialog, Escape cancels unless a request is running, and a rejected
-// confirm (409/429/404) is shown inline as an Alert.
+// Budget confirmation dialog: delegates the focus-trap/dialog shell to the shared ConfirmDialog
+// and renders budget-specific error copy inline.
 export function ConfirmDialog({
   title,
   description,
@@ -28,54 +27,17 @@ export function ConfirmDialog({
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-
-  async function handleConfirm(): Promise<void> {
-    if (loading) return;
-    setLoading(true);
-    setError(null);
-    try {
-      await onConfirm();
-    } catch (caught) {
-      setError(caught);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   return (
-    <Dialog
-      open
-      onClose={() => {
-        if (!loading) onCancel();
-      }}
+    <SharedConfirmDialog
       title={title}
       description={description}
-      initialFocusRef={cancelRef}
-      size="sm"
-      footer={
-        <>
-          <Button ref={cancelRef} variant="secondary" onClick={onCancel} disabled={loading}>
-            Cancel
-          </Button>
-          <Button
-            variant={confirmVariant}
-            loading={loading}
-            onClick={() => {
-              void handleConfirm();
-            }}
-          >
-            {confirmLabel}
-          </Button>
-        </>
-      }
+      confirmLabel={confirmLabel}
+      confirmVariant={confirmVariant}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+      renderError={(error) => <MutationErrorAlert error={error} context={errorContext} />}
     >
-      <div className="space-y-3">
-        {children}
-        {error !== null ? <MutationErrorAlert error={error} context={errorContext} /> : null}
-      </div>
-    </Dialog>
+      {children}
+    </SharedConfirmDialog>
   );
 }

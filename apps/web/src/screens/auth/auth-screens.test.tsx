@@ -155,7 +155,7 @@ describe('SignInScreen', () => {
     expect(alert).toHaveTextContent('Reference: req-401');
   });
 
-  it('explains a suspended profile (423) inline on the sign-in screen', async () => {
+  it('shows a final, non-retryable account-closed state for a suspended profile (423)', async () => {
     vi.mocked(signIn).mockRejectedValue(
       new ApiError({
         status: 423,
@@ -169,8 +169,16 @@ describe('SignInScreen', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'a long enough passphrase' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('This profile is suspended because the deletion grace period ended.');
+    expect(alert).toHaveTextContent('Account closed');
+    expect(alert).toHaveTextContent(
+      'This account is closed because the deletion grace period ended. Data deletion is in progress, and signing in is no longer possible. The deletion cannot be cancelled.',
+    );
     expect(await findHeading('Sign in')).toBeInTheDocument();
+    // No retry loop: the sign-in form is replaced by the final message.
+    expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+    await expectNoA11yViolations(document.body);
   });
 
   it('shows Retry-After seconds on 429', async () => {
@@ -224,11 +232,13 @@ describe('SignInScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
     await findHeading('Save your new recovery codes');
+    expect(screen.getByText('Deletion cancelled')).toBeInTheDocument();
     expect(screen.getByText(/cancelled the scheduled deletion/i)).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('shown once and stored nowhere else');
     const list = screen.getByRole('list', { name: 'Recovery codes' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(10);
     expect(within(list).getByText(CODES[0] ?? '')).toBeInTheDocument();
+    await expectNoA11yViolations(document.body);
 
     const continueButton = screen.getByRole('button', { name: 'Continue to Seer' });
     expect(continueButton).toBeDisabled();

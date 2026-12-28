@@ -1,5 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react';
+import { formatTimestamp } from '../lib/format';
 import { useLocation } from '../lib/router';
+import type { DeviceReset, DateFormat, User } from '../lib/types';
 import { NAV_ROUTES } from '../routes';
 import { Alert } from './Alert';
 import { Button } from './Button';
@@ -7,9 +9,11 @@ import { cx } from './field-utils';
 import { Link } from './Router';
 
 export interface AppShellProps {
-  readonly user: { readonly username: string } | null;
+  readonly user: User | null;
   /** When true the shell shows a read-only banner and the nav items are disabled. */
   readonly suspended?: boolean | undefined;
+  /** Pending trusted-device password reset from GET /session; shown in every active session. */
+  readonly pendingDeviceReset?: DeviceReset | null | undefined;
   readonly onSignOut: () => void | Promise<void>;
   readonly children: ReactNode;
 }
@@ -20,14 +24,30 @@ const NAV_LINK_CLASSES =
 const NAV_CURRENT_CLASSES =
   'bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100';
 
+const BANNER_LINK_CLASSES =
+  'rounded-sm font-medium underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 dark:focus-visible:ring-amber-300';
+
 function isCurrentPath(current: string, target: string): boolean {
   return current === target || current.startsWith(`${target}/`);
 }
 
 // Application chrome: skip link, banner/header with primary nav and user menu, and the main
 // landmark. The dark: utilities are driven by <html data-theme="..."> (src/lib/theme.ts).
-export function AppShell({ user, suspended = false, onSignOut, children }: AppShellProps) {
+// A pending trusted-device password reset renders a persistent warning banner here so it is
+// visible in every active session; the contract offers no per-session dismissal, so it stays
+// until the reset is cancelled or completed.
+export function AppShell({
+  user,
+  suspended = false,
+  pendingDeviceReset = null,
+  onSignOut,
+  children,
+}: AppShellProps) {
   const location = useLocation();
+  const dateFormat: DateFormat = user?.preferences.dateFormat ?? 'YYYY-MM-DD';
+  const timeZone = user?.timeZone ?? 'UTC';
+  const showResetBanner =
+    !suspended && pendingDeviceReset !== null && pendingDeviceReset.status === 'PENDING';
 
   const skipToMain = (event: MouseEvent<HTMLAnchorElement>): void => {
     event.preventDefault();
@@ -107,6 +127,24 @@ export function AppShell({ user, suspended = false, onSignOut, children }: AppSh
           <Alert variant="warning" title="Read-only: profile suspended" className="mb-4">
             This profile is suspended because the deletion grace period ended. Nothing can be
             changed and the account can no longer be recovered.
+          </Alert>
+        ) : null}
+        {showResetBanner ? (
+          <Alert variant="warning" title="Trusted-device reset pending" className="mb-4">
+            <p>
+              A password reset was requested from a trusted device. It becomes effective at{' '}
+              <strong>
+                {formatTimestamp(pendingDeviceReset.effectiveAt, dateFormat, timeZone)}
+              </strong>{' '}
+              and expires at {formatTimestamp(pendingDeviceReset.expiresAt, dateFormat, timeZone)}.
+            </p>
+            <p className="mt-1">
+              To cancel it, sign in with your password, use a recovery code, or cancel it from a
+              session created before the request after re-entering your password.{' '}
+              <Link to="/settings/security" className={BANNER_LINK_CLASSES}>
+                Review in security settings
+              </Link>
+            </p>
           </Alert>
         ) : null}
         {children}

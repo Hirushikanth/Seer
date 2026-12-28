@@ -96,9 +96,21 @@ const SESSIONS = {
   ],
 };
 
+function noResetRequest(): Promise<unknown> {
+  return Promise.reject(
+    new ApiError({
+      status: 404,
+      code: 'NOT_FOUND',
+      message: 'No device reset request exists.',
+      requestId: 'req-reset-404',
+    }),
+  );
+}
+
 interface StubOptions {
   readonly sessions?: () => Promise<unknown>;
   readonly devices?: () => Promise<unknown>;
+  readonly deviceReset?: () => Promise<unknown>;
 }
 
 function stubApiGet(options: StubOptions = {}): void {
@@ -106,6 +118,9 @@ function stubApiGet(options: StubOptions = {}): void {
     if (path === '/sessions') return options.sessions?.() ?? Promise.resolve(SESSIONS);
     if (path === '/trusted-devices') {
       return options.devices?.() ?? Promise.resolve({ items: [] });
+    }
+    if (path === '/auth/device-reset') {
+      return options.deviceReset?.() ?? noResetRequest();
     }
     throw new Error(`Unexpected GET ${path}`);
   }) as unknown as typeof apiGet);
@@ -162,12 +177,15 @@ beforeEach(() => {
 });
 
 describe('SecurityScreen layout and lists', () => {
-  it('renders all sections, marks the current session, shows the honest empty trusted-devices state and an inert close-profile entry point', async () => {
+  it('renders all sections, marks the current session, shows the trusted-device form/empty state, the device-reset status and the real close-profile flow', async () => {
     await renderLoaded();
     expect(screen.getByRole('heading', { level: 2, name: 'Change password' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Recovery codes' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Active sessions' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Trusted devices' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Password reset from a trusted device' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Export data' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Close profile' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to settings' })).toHaveAttribute(
@@ -176,6 +194,7 @@ describe('SecurityScreen layout and lists', () => {
     );
     expect(apiGet).toHaveBeenCalledWith('/sessions');
     expect(apiGet).toHaveBeenCalledWith('/trusted-devices');
+    expect(apiGet).toHaveBeenCalledWith('/auth/device-reset', { skipSessionEvents: true });
 
     const sessionsRegion = screen.getByRole('region', { name: 'Active sessions' });
     const currentSession = within(sessionsRegion).getByRole('article', { name: 'This session' });
@@ -194,15 +213,32 @@ describe('SecurityScreen layout and lists', () => {
 
     const devicesRegion = screen.getByRole('region', { name: 'Trusted devices' });
     expect(within(devicesRegion).getByRole('heading', { name: 'No trusted devices yet' })).toBeInTheDocument();
-    expect(devicesRegion).toHaveTextContent('Remembering a device is not available yet');
+    expect(devicesRegion).toHaveTextContent(
+      'Use Remember this device above to trust this browser for password recovery.',
+    );
     expect(within(devicesRegion).queryByRole('list')).not.toBeInTheDocument();
+    expect(within(devicesRegion).getByRole('form', { name: 'Remember this device' })).toBeInTheDocument();
+    expect(within(devicesRegion).getByLabelText('Device name')).toBeInTheDocument();
+    expect(within(devicesRegion).getByLabelText('Platform')).toHaveValue('macOS');
+
+    const resetRegion = screen.getByRole('region', {
+      name: 'Password reset from a trusted device',
+    });
+    expect(resetRegion).toHaveTextContent('Device trust required');
+    expect(resetRegion).toHaveTextContent('No password reset has been requested');
+    expect(
+      within(resetRegion).getByRole('button', { name: 'Request password reset' }),
+    ).toBeDisabled();
 
     const closeRegion = screen.getByRole('region', { name: 'Close profile' });
     expect(closeRegion).toHaveTextContent('30-day grace period');
     expect(closeRegion).toHaveTextContent('Data is never partially erased.');
-    expect(closeRegion).toHaveTextContent('Not available yet');
-    expect(closeRegion).toHaveTextContent('later update');
-    expect(within(closeRegion).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(closeRegion).getByRole('form', { name: 'Close profile' })).toBeInTheDocument();
+    expect(within(closeRegion).getByLabelText('Account password')).toBeInTheDocument();
+    expect(
+      within(closeRegion).getByLabelText('Type DELETE MY ACCOUNT to confirm'),
+    ).toBeInTheDocument();
+    expect(within(closeRegion).getByRole('button', { name: 'Close my profile' })).toBeInTheDocument();
 
     await expectNoA11yViolations(document.body);
   });
@@ -259,7 +295,7 @@ describe('SecurityScreen layout and lists', () => {
     ).toBeInTheDocument();
   });
 
-  it('lists trusted devices when the API returns them and revokes a device', async () => {
+  it('lists trusted devices when the API returns them, confirms before revoking, and shows revoke errors in the dialog', async () => {
     stubApiGet({
       devices: () =>
         Promise.resolve({
@@ -283,10 +319,46 @@ describe('SecurityScreen layout and lists', () => {
     expect(device).toHaveTextContent(
       'Android · Last used 20/12/2026 05:30 · Expires 20/03/2027 05:30',
     );
-    fireEvent.click(within(device).getByRole('button', { name: 'Revoke trusted device Pixel 9' }));
-    await waitFor(() =>
-      expect(apiDelete).toHaveBeenCalledWith('/trusted-devices/dev1'),
+
+    const trigger = within(device).getByRole('button', { name: 'Revoke trusted device Pixel 9' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: 'Revoke trusted device?' });
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await expectNoA11yViolations(document.body);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(apiDelete).not.toHaveBeenCalled();
+    expect(trigger).toHaveFocus();
+
+    // Escape also cancels the dialog without revoking.
+    fireEvent.click(trigger);
+    await screen.findByRole('dialog', { name: 'Revoke trusted device?' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(apiDelete).not.toHaveBeenCalled();
+
+    fireEvent.click(trigger);
+    const confirmDialog = await screen.findByRole('dialog', { name: 'Revoke trusted device?' });
+    vi.mocked(apiDelete).mockRejectedValueOnce(
+      new ApiError({
+        status: 429,
+        code: 'RATE_LIMITED',
+        message: 'Too many requests.',
+        requestId: 'req-device-revoke-429',
+        retryAfterSeconds: 20,
+      }),
     );
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Revoke device' }));
+    const errorAlert = await within(confirmDialog).findByRole('alert');
+    expect(errorAlert).toHaveTextContent('Could not revoke trusted device');
+    expect(errorAlert).toHaveTextContent('Too many requests. Try again in 20 seconds.');
+    expect(errorAlert).toHaveTextContent('Reference: req-device-revoke-429');
+    expect(confirmDialog).toBeInTheDocument();
+
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Revoke device' }));
+    await waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/trusted-devices/dev1'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await screen.findByText('Trusted device revoked: Pixel 9.')).toBeInTheDocument();
   });
 });
@@ -323,10 +395,13 @@ describe('SecurityScreen password change', () => {
 
     const list = await screen.findByRole('list', { name: 'Recovery codes' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(10);
-    expect(screen.getByRole('alert')).toHaveTextContent('shown once and stored nowhere else');
+    const passwordRegion = screen.getByRole('region', { name: 'Change password' });
+    expect(within(passwordRegion).getByRole('alert')).toHaveTextContent(
+      'shown once and stored nowhere else',
+    );
     await expectNoA11yViolations(document.body);
 
-    const done = screen.getByRole('button', { name: 'Done' });
+    const done = within(passwordRegion).getByRole('button', { name: 'Done' });
     expect(done).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox', { name: /stored these recovery codes/i }));
     fireEvent.click(done);
@@ -382,7 +457,8 @@ describe('SecurityScreen password change', () => {
       }),
     );
     fireEvent.click(submit);
-    const alert = await screen.findByRole('alert');
+    const passwordRegion = screen.getByRole('region', { name: 'Change password' });
+    const alert = await within(passwordRegion).findByRole('alert');
     expect(alert).toHaveTextContent('Could not change password');
     expect(alert).toHaveTextContent('Too many requests. Try again in 45 seconds.');
     expect(alert).toHaveTextContent('Reference: req-pw-429');
@@ -495,7 +571,8 @@ describe('SecurityScreen session revocation', () => {
     );
     await renderLoaded();
     fireEvent.click(screen.getByRole('button', { name: 'Revoke session Firefox on laptop' }));
-    const alert = await screen.findByRole('alert');
+    const sessionsRegion = screen.getByRole('region', { name: 'Active sessions' });
+    const alert = await within(sessionsRegion).findByRole('alert');
     expect(alert).toHaveTextContent('Could not revoke session');
     expect(alert).toHaveTextContent('Too many requests. Try again in 30 seconds.');
     expect(alert).toHaveTextContent('Reference: req-revoke-429');
@@ -571,7 +648,8 @@ describe('SecurityScreen export data', () => {
     await waitFor(() =>
       expect(apiPostDownload).toHaveBeenCalledWith('/profile/export', { format: 'json' }),
     );
-    const alert = await screen.findByRole('alert');
+    const exportRegion = screen.getByRole('region', { name: 'Export data' });
+    const alert = await within(exportRegion).findByRole('alert');
     expect(alert).toHaveTextContent('Could not export your data');
     expect(alert).toHaveTextContent('Too many requests. Try again in 60 seconds.');
     expect(alert).toHaveTextContent('Reference: req-export-429');
@@ -599,5 +677,224 @@ describe('SecurityScreen export data', () => {
         Object.defineProperty(URL, 'createObjectURL', { value: originalCreate, configurable: true, writable: true });
       }
     }
+  });
+});
+
+describe('SecurityScreen trusted-device creation', () => {
+  const DEVICE = {
+    id: 'dev-new',
+    name: 'Home laptop',
+    platform: 'Ubuntu Linux',
+    current: true,
+    lastUsedAt: '2026-12-29T00:00:00.000Z',
+    expiresAt: '2027-03-29T00:00:00.000Z',
+  };
+
+  it('prefills the platform from this browser and edits it client-side', async () => {
+    const original = navigator.userAgent;
+    Object.defineProperty(navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36',
+      configurable: true,
+    });
+    try {
+      await renderLoaded();
+      const devicesRegion = screen.getByRole('region', { name: 'Trusted devices' });
+      const platform = within(devicesRegion).getByLabelText('Platform');
+      expect(platform).toHaveValue('Android');
+      fireEvent.change(platform, { target: { value: 'My custom platform' } });
+      expect(platform).toHaveValue('My custom platform');
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', { value: original, configurable: true });
+    }
+  });
+
+  it('validates the name and platform lengths before calling the API', async () => {
+    await renderLoaded();
+    const devicesRegion = screen.getByRole('region', { name: 'Trusted devices' });
+    fireEvent.change(within(devicesRegion).getByLabelText('Platform'), { target: { value: '' } });
+    fireEvent.click(within(devicesRegion).getByRole('button', { name: 'Remember this device' }));
+    expect(within(devicesRegion).getAllByText('This field is required.')).toHaveLength(2);
+    expect(apiPost).not.toHaveBeenCalled();
+
+    fireEvent.change(within(devicesRegion).getByLabelText('Device name'), {
+      target: { value: 'x'.repeat(65) },
+    });
+    fireEvent.change(within(devicesRegion).getByLabelText('Platform'), {
+      target: { value: 'y'.repeat(101) },
+    });
+    fireEvent.click(within(devicesRegion).getByRole('button', { name: 'Remember this device' }));
+    expect(within(devicesRegion).getByText('Device name must be 1-64 characters.')).toBeInTheDocument();
+    expect(within(devicesRegion).getByText('Platform must be 1-100 characters.')).toBeInTheDocument();
+    expect(apiPost).not.toHaveBeenCalled();
+  });
+
+  it('posts the exact DeviceCreate body, shows the notice, clears the form and refreshes the list', async () => {
+    vi.mocked(apiPost).mockResolvedValue(DEVICE as never);
+    await renderLoaded();
+    const devicesRegion = screen.getByRole('region', { name: 'Trusted devices' });
+    fireEvent.change(within(devicesRegion).getByLabelText('Device name'), {
+      target: { value: 'Home laptop' },
+    });
+    fireEvent.change(within(devicesRegion).getByLabelText('Platform'), {
+      target: { value: 'Ubuntu Linux' },
+    });
+    const initialListCalls = vi
+      .mocked(apiGet)
+      .mock.calls.filter(([path]) => path === '/trusted-devices').length;
+    fireEvent.click(within(devicesRegion).getByRole('button', { name: 'Remember this device' }));
+
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/trusted-devices', {
+        name: 'Home laptop',
+        platform: 'Ubuntu Linux',
+      }),
+    );
+    expect(vi.mocked(apiPost).mock.calls[0]).toHaveLength(2);
+    expect(Object.keys(vi.mocked(apiPost).mock.calls[0]?.[1] as object).sort()).toEqual([
+      'name',
+      'platform',
+    ]);
+    expect(await within(devicesRegion).findByText('Trusted device remembered: Home laptop.')).toBeInTheDocument();
+    expect(within(devicesRegion).getByLabelText('Device name')).toHaveValue('');
+    expect(within(devicesRegion).getByLabelText('Platform')).toHaveValue('macOS');
+    await waitFor(() =>
+      expect(
+        vi.mocked(apiGet).mock.calls.filter(([path]) => path === '/trusted-devices').length,
+      ).toBeGreaterThan(initialListCalls),
+    );
+    await expectNoA11yViolations(document.body);
+  });
+
+  it('gates on REAUTH_REQUIRED: re-enters the password in the reauth dialog, rotates CSRF, refreshes the session and retries the create', async () => {
+    let createAttempts = 0;
+    vi.mocked(apiPost).mockImplementation((async (path: string, body: unknown) => {
+      if (path === '/session/reauth') {
+        if ((body as { password: string }).password === 'wrong password') {
+          throw new ApiError({
+            status: 401,
+            code: 'INVALID_CREDENTIALS',
+            message: 'The credentials are not valid.',
+            requestId: 'req-reauth-401',
+          });
+        }
+        return { csrfToken: 'csrf-reauthed', reauthenticatedUntil: '2026-12-29T01:15:00.000Z' };
+      }
+      if (path === '/trusted-devices') {
+        createAttempts += 1;
+        if (createAttempts <= 2) {
+          throw new ApiError({
+            status: 403,
+            code: 'REAUTH_REQUIRED',
+            message: 'Re-enter your password.',
+            requestId: 'req-reauth-required',
+          });
+        }
+        return DEVICE;
+      }
+      throw new Error(`Unexpected POST ${path}`);
+    }) as never);
+
+    await renderLoaded();
+    const devicesRegion = screen.getByRole('region', { name: 'Trusted devices' });
+    fireEvent.change(within(devicesRegion).getByLabelText('Device name'), {
+      target: { value: 'Home laptop' },
+    });
+    fireEvent.change(within(devicesRegion).getByLabelText('Platform'), {
+      target: { value: 'Ubuntu Linux' },
+    });
+    fireEvent.click(within(devicesRegion).getByRole('button', { name: 'Remember this device' }));
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Confirm your password to remember this device',
+    });
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await expectNoA11yViolations(document.body);
+
+    // Cancelling the reauth gate does not retry the create and keeps the form values.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(createAttempts).toBe(1);
+    expect(within(devicesRegion).getByLabelText('Device name')).toHaveValue('Home laptop');
+
+    // Submit again: empty password validates locally, wrong password maps to the field.
+    fireEvent.click(within(devicesRegion).getByRole('button', { name: 'Remember this device' }));
+    const secondDialog = await screen.findByRole('dialog', {
+      name: 'Confirm your password to remember this device',
+    });
+    fireEvent.click(within(secondDialog).getByRole('button', { name: 'Confirm and remember' }));
+    expect(within(secondDialog).getByText('This field is required.')).toBeInTheDocument();
+    expect(apiPost).toHaveBeenCalledTimes(2);
+
+    fireEvent.change(within(secondDialog).getByLabelText('Current password'), {
+      target: { value: 'wrong password' },
+    });
+    fireEvent.click(within(secondDialog).getByRole('button', { name: 'Confirm and remember' }));
+    expect(
+      await within(secondDialog).findByText(
+        'Current password is not correct. Check it and try again.',
+      ),
+    ).toBeInTheDocument();
+    expect(secondDialog).toBeInTheDocument();
+
+    fireEvent.change(within(secondDialog).getByLabelText('Current password'), {
+      target: { value: 'my current password' },
+    });
+    fireEvent.click(within(secondDialog).getByRole('button', { name: 'Confirm and remember' }));
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/session/reauth', { password: 'my current password' }),
+    );
+    await waitFor(() => expect(mocks.session.refresh).toHaveBeenCalledTimes(1));
+    expect(getCsrfToken()).toBe('csrf-reauthed');
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/trusted-devices', {
+        name: 'Home laptop',
+        platform: 'Ubuntu Linux',
+      }),
+    );
+    expect(createAttempts).toBe(3);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(
+      await within(devicesRegion).findByText('Trusted device remembered: Home laptop.'),
+    ).toBeInTheDocument();
+  });
+
+  it('maps 422 field errors and shows 429 Retry-After copy with the reference', async () => {
+    await renderLoaded();
+    const devicesRegion = screen.getByRole('region', { name: 'Trusted devices' });
+    fireEvent.change(within(devicesRegion).getByLabelText('Device name'), {
+      target: { value: 'Home laptop' },
+    });
+    vi.mocked(apiPost).mockRejectedValueOnce(
+      new ApiError({
+        status: 422,
+        code: 'VALIDATION_FAILED',
+        message: 'Check the highlighted fields.',
+        requestId: 'req-device-422',
+        fields: [
+          { path: 'name', code: 'TOO_LONG', message: 'Device name is too long.' },
+          { path: 'platform', code: 'INVALID', message: 'Platform is not allowed.' },
+        ],
+      }),
+    );
+    fireEvent.click(within(devicesRegion).getByRole('button', { name: 'Remember this device' }));
+    expect(await within(devicesRegion).findByText('Device name is too long.')).toBeInTheDocument();
+    expect(within(devicesRegion).getByText('Platform is not allowed.')).toBeInTheDocument();
+    expect(within(devicesRegion).getByLabelText('Device name')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(devicesRegion).queryByText('Could not remember this device')).not.toBeInTheDocument();
+
+    vi.mocked(apiPost).mockRejectedValueOnce(
+      new ApiError({
+        status: 429,
+        code: 'RATE_LIMITED',
+        message: 'Too many requests.',
+        requestId: 'req-device-429',
+        retryAfterSeconds: 120,
+      }),
+    );
+    fireEvent.click(within(devicesRegion).getByRole('button', { name: 'Remember this device' }));
+    const alert = await within(devicesRegion).findByRole('alert');
+    expect(alert).toHaveTextContent('Could not remember this device');
+    expect(alert).toHaveTextContent('Too many requests. Try again in 120 seconds.');
+    expect(alert).toHaveTextContent('Reference: req-device-429');
   });
 });

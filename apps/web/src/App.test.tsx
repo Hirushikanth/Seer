@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import {
@@ -92,6 +92,13 @@ function installCalmApi(): void {
         return { items: [] } as never;
       case '/trusted-devices':
         return { items: [] } as never;
+      case '/auth/device-reset':
+        throw new ApiError({
+          status: 404,
+          code: 'NOT_FOUND',
+          message: 'No device reset request exists.',
+          requestId: 'req-reset-404',
+        });
       default:
         throw new Error(`Unexpected GET ${path}`);
     }
@@ -244,21 +251,65 @@ describe('App shell (authenticated)', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/dashboard'));
   });
 
-  it('shows the pending trusted-device reset banner', async () => {
+  it('shows the persistent pending trusted-device reset banner with formatted times and cancellation guidance in every active session', async () => {
     vi.mocked(fetchSession).mockResolvedValue(
       sessionView({
         pendingDeviceReset: {
           status: 'PENDING',
           requestedAt: '2026-12-01T00:00:00.000Z',
-          effectiveAt: '2026-12-03T00:00:00.000Z',
-          expiresAt: '2026-12-10T00:00:00.000Z',
+          effectiveAt: '2030-12-03T00:00:00.000Z',
+          expiresAt: '2030-12-10T00:00:00.000Z',
+        },
+      }),
+    );
+    renderAppAt('/accounts');
+    await findHeading('Accounts');
+
+    const banner = screen.getByRole('alert');
+    expect(banner).toHaveTextContent('Trusted-device reset pending');
+    expect(banner).toHaveTextContent('A password reset was requested from a trusted device.');
+    expect(banner).toHaveTextContent('It becomes effective at 03/12/2030 05:30');
+    expect(banner).toHaveTextContent('expires at 10/12/2030 05:30');
+    expect(banner).toHaveTextContent('sign in with your password');
+    expect(banner).toHaveTextContent('use a recovery code');
+    expect(banner).toHaveTextContent('cancel it from a session created before the request');
+    // Persistent, not a pop-up: there is no dismiss control, only the review link.
+    expect(within(banner).queryByRole('button')).not.toBeInTheDocument();
+    const review = within(banner).getByRole('link', { name: 'Review in security settings' });
+    expect(review).toHaveAttribute('href', '#/settings/security');
+    await expectNoA11yViolations(document.body);
+
+    // Keyboard operability: the banner's review link is focusable and follows the link.
+    review.focus();
+    expect(review).toHaveFocus();
+    fireEvent.click(review);
+    expect(await findHeading('Security')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/settings/security');
+    // Still present on another screen (every active session).
+    expect(screen.getByText('Trusted-device reset pending')).toBeInTheDocument();
+  });
+
+  it('omits the reset banner when no request is pending', async () => {
+    renderAppAt('/accounts');
+    await findHeading('Accounts');
+    expect(screen.queryByText('Trusted-device reset pending')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Review in security settings' })).not.toBeInTheDocument();
+  });
+
+  it('shows the reset banner on the security settings screen too', async () => {
+    vi.mocked(fetchSession).mockResolvedValue(
+      sessionView({
+        pendingDeviceReset: {
+          status: 'PENDING',
+          requestedAt: '2026-12-01T00:00:00.000Z',
+          effectiveAt: '2030-12-03T00:00:00.000Z',
+          expiresAt: '2030-12-10T00:00:00.000Z',
         },
       }),
     );
     renderAppAt('/settings');
     await findHeading('Settings');
-    expect(screen.getByRole('alert')).toHaveTextContent('Trusted-device reset pending');
-    expect(screen.getByRole('alert')).toHaveTextContent('2026-12-03T00:00:00.000Z');
+    expect(screen.getByText('Trusted-device reset pending')).toBeInTheDocument();
   });
 
   it('signs out and returns to the sign-in screen', async () => {

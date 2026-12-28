@@ -200,6 +200,11 @@ export interface PasswordConfirm {
   password: string;
 }
 
+export interface Reauth {
+  csrfToken: string;
+  reauthenticatedUntil: Timestamp;
+}
+
 export interface PasswordChange {
   currentPassword: string;
   newPassword: string;
@@ -233,6 +238,15 @@ export interface Device {
 
 export interface DeviceList {
   items: Device[];
+}
+
+export interface DeviceCreate {
+  name: string;
+  platform: string;
+}
+
+export interface DeviceResetComplete {
+  newPassword: string;
 }
 
 export interface DeletionRequest {

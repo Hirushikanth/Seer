@@ -1,6 +1,6 @@
 # Seer — M4 Status and Evidence Register
 
-**Date:** 29 December 2026 · **Baseline:** V0.2 · **Status:** M4 engineering complete and independently verified **READY WITH RECORDINGS** (local evidence: actual runs on this machine). The CI run on `origin/main` is pending the push gate — as with M1–M3, sign-off requires that run green on PostgreSQL 16, verified from the run logs.
+**Date:** 29 December 2026 · **Baseline:** V0.2 · **Status:** **M4 complete and signed off** — engineering evidence is local and **automated**: CI run `52356696867` on `origin/main` at `9db9686` passed all **seven** jobs (including the first `worker-integration` run and the amended schema's first external proof: 5 migrations, 22 policies, parity OK), verified from the run logs. Deferrals in §6 remain visible and do not gate sign-off.
 
 M4 "Money features" was executed as three parallel lanes over disjoint trees, following a recon that surfaced two owner gates, both decided this session: (1) the **budgets management screen** was scoped into M4's UI lane (it had no earlier home — the API has existed since M2); (2) the **frozen-schema amendment** was approved — the M0-frozen schema had NO policy allowing any application role to insert global fetched rate rows (`user_id IS NULL`), making the plan's "daily fetch and gap-fill job stores fetched rates" item unimplementable without an amendment. Lane structure: P (schema amendment + Frankfurter v2 provider + fetch job + worker integration harness) ∥ T (PRD §10 FX-policy integration spec) ∥ U (budgets + manual-rates screens) → merge → independent verification.
 
@@ -69,8 +69,9 @@ Diff scope vs `origin/main`: `apps/worker/**`, one API integration spec, `apps/w
 | Success-path zero-`ops.job.failure` audit assertion (code-proven only) | Test backlog | Next test pass |
 | M1–M3 carried deferrals (Argon2 benchmark, trusted proxy, legal versions, browser E2E, lifecycle purges) | Prior records | Hosting / M6 / M7 |
 
-## 7. Open items before M4 can be signed off
+## 7. Sign-off
 
-1. Push `main` to `origin` (owner gate; carries the M3 docs commit + 7 M4 commits + this record + the CI wiring and docs commits) and verify CI green on all seven jobs from the run logs — the first CI run against the amended schema (22 policies, 5 migrations), the enlarged suites, the corrected `schema-suite` 190 gate and the new `worker-integration` job.
-2. **Decided at the push gate:** owner approved wiring the worker integration suite into CI now (additive `worker-integration` job) and authorized the `schema-suite` gate correction `187`→`190` in the same gate.
-3. No other blockers; §6 deferrals do not gate M4 sign-off.
+1. ~~Push and verify CI green~~ — **done**: push `975ca2d..9db9686` (11 commits) on 28 December 2026; CI run `52356696867` green on **all seven jobs**, verified from logs: static (API 39/311, web 26/348, worker 4/24, db 2), schema-suite `RESULT passed=190 failed=0` (corrected gate), concurrency 16/16, migrations (5 migrations, 22 policies, `SCHEMA VERIFY OK`, `SCHEMA PARITY OK`, roles, P3005 negative), scans clean (gitleaks 77 commits no leaks, Semgrep 0 findings), api-integration 19 suites/168, and the **first-ever `worker-integration` run: 11/11** on the pinned postgres:16. One run per push event; conservation held.
+2. **Decided at the push gate (recorded):** owner approved wiring the worker integration suite into CI now (additive `worker-integration` job) and authorized the `schema-suite` gate correction `187`→`190` — the amendment lane had left the grep at 187 because `ci.yml` was outside its allowed scope; the push-gate worker caught it BEFORE any red run (read-before-write). Second instance of the "lane scope boundary leaves a cross-cutting artifact stale" class (M3: gitleaks fixture); backlog note: derive the gate count rather than hardcoding it in `ci.yml`.
+3. No other blockers; §6 deferrals do not gate M4. **M4 is complete; M5 (Insight and rights) may begin.**
+4. This register's CI-evidence update is committed locally and intentionally left unpushed so it rides with the first M5 push (a docs-only push would trigger a full CI run — conserved per the owner's CI rule).

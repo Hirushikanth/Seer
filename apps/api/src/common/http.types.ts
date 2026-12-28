@@ -9,6 +9,10 @@ export interface BodyCarrier {
 
 export interface RequestWithContext extends IncomingMessage, BodyCarrier {
   requestId?: string;
+  // Set by createJsonBodyMiddleware for every request: true only when non-empty JSON bytes were
+  // parsed into `body`. Lets idempotency hashing distinguish an absent body (zero bytes) from an
+  // empty object `{}` even if a later parser would default `body` to `{}`.
+  hasJsonBody?: boolean;
 }
 
 export interface ResponseWithLocals extends ServerResponse {

@@ -4,6 +4,10 @@ import { ERROR_CODE_STATUS, type ErrorCode } from './error-codes.js';
 import { sendErrorResponse } from './error-response.js';
 import { SeerError } from './seer-error.js';
 import { mapDatabaseError } from './sqlstate-map.js';
+import {
+  PreparedHttpResponseSignal,
+  sendPreparedResponse,
+} from './prepared-response.js';
 import { getResponseRequestId } from '../request-context.js';
 
 const STATUS_FALLBACK_CODES: Readonly<Record<number, ErrorCode>> = {
@@ -67,6 +71,10 @@ export class SeerExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<ServerResponse>();
+    if (exception instanceof PreparedHttpResponseSignal) {
+      sendPreparedResponse(response, exception.prepared);
+      return;
+    }
     const requestId = getResponseRequestId(response);
     const error = toSeerError(exception);
     if (error.status >= 500 && !(exception instanceof SeerError)) {

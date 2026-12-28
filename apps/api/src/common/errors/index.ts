@@ -14,4 +14,9 @@ export {
   type MappedError,
 } from './sqlstate-map.js';
 export { toErrorEnvelope, sendErrorResponse, rejectWithError, type ErrorEnvelope } from './error-response.js';
+export {
+  PreparedHttpResponseSignal,
+  sendPreparedResponse,
+  type PreparedHttpResponse,
+} from './prepared-response.js';
 export { SeerExceptionFilter, toSeerError } from './exception.filter.js';

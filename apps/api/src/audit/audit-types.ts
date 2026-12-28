@@ -114,6 +114,37 @@ export const IDENTITY_AUDIT_EVENT_TYPES = {
   AUTH_SESSION_EXPIRE: eventType('auth.session.expire'),
 } as const;
 
+// Named constants for the registered ledger/budget/rate audit event types (schema
+// audit_event_types seed and architecture section 7.6 coverage matrix). The schema has no
+// dedicated unarchive actions or ledger.tag.unarchive; callers must never invent pairs because
+// audit_events has a composite foreign key to audit_event_types.
+export const LEDGER_AUDIT_EVENT_TYPES = {
+  ACCOUNT_CREATE: eventType('ledger.account.create'),
+  ACCOUNT_UPDATE: eventType('ledger.account.update'),
+  ACCOUNT_ARCHIVE: eventType('ledger.account.archive'),
+  ACCOUNT_DELETE: eventType('ledger.account.delete'),
+  CATEGORY_CREATE: eventType('ledger.category.create'),
+  CATEGORY_UPDATE: eventType('ledger.category.update'),
+  CATEGORY_ARCHIVE: eventType('ledger.category.archive'),
+  CATEGORY_DELETE: eventType('ledger.category.delete'),
+  TAG_CREATE: eventType('ledger.tag.create'),
+  TAG_UPDATE: eventType('ledger.tag.update'),
+  TAG_ARCHIVE: eventType('ledger.tag.archive'),
+  TAG_DELETE: eventType('ledger.tag.delete'),
+  TRANSACTION_POST: eventType('ledger.transaction.post'),
+  TRANSACTION_REFUND: eventType('ledger.transaction.refund'),
+  TRANSACTION_CORRECT: eventType('ledger.transaction.correct'),
+  DRAFT_CREATE: eventType('ledger.draft.create'),
+  DRAFT_UPDATE: eventType('ledger.draft.update'),
+  DRAFT_DELETE: eventType('ledger.draft.delete'),
+  DRAFT_POST: eventType('ledger.draft.post'),
+  BUDGET_CREATE: eventType('budget.create'),
+  BUDGET_UPDATE: eventType('budget.update'),
+  BUDGET_DELETE: eventType('budget.delete'),
+  RATE_MANUAL_CREATE: eventType('rate.manual.create'),
+  RATE_MANUAL_DELETE: eventType('rate.manual.delete'),
+} as const;
+
 export function isSeededAuditEventType(
   action: string,
   targetType: string,

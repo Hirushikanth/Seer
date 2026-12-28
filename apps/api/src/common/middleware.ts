@@ -95,6 +95,8 @@ function firstHeader(headers: IncomingHttpHeaders, name: string): string | undef
 // setting req._body makes the later Express parser skip the already-parsed body.
 export function createJsonBodyMiddleware(maxBytes: number = MAX_JSON_BODY_BYTES): PlatformMiddleware {
   return (req, res, next) => {
+    const request = req as RequestWithContext;
+    request.hasJsonBody = false;
     const method = (req.method ?? 'GET').toUpperCase();
     const contentLengthRaw = firstHeader(req.headers, 'content-length');
     const trimmedLength = contentLengthRaw?.trim();
@@ -123,7 +125,6 @@ export function createJsonBodyMiddleware(maxBytes: number = MAX_JSON_BODY_BYTES)
       return;
     }
 
-    const request = req as RequestWithContext;
     let chunks: Buffer[] = [];
     let total = 0;
     let finished = false;
@@ -164,6 +165,7 @@ export function createJsonBodyMiddleware(maxBytes: number = MAX_JSON_BODY_BYTES)
       }
       request.body = parsed;
       request._body = true;
+      request.hasJsonBody = raw.length > 0;
       next();
     });
     req.on('error', () => {

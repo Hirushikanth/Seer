@@ -1,4 +1,5 @@
 import type { ServerResponse } from 'node:http';
+import { canonicalizeJson } from '../json-canonicalize.js';
 import { REQUEST_ID_HEADER, getResponseRequestId } from '../request-context.js';
 import type { ErrorField, SeerError } from './seer-error.js';
 import type { ErrorCode } from './error-codes.js';
@@ -45,7 +46,9 @@ export function sendErrorResponse(
   }
   res.statusCode = error.status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.end(JSON.stringify(toErrorEnvelope(error, requestId)));
+  // RFC 8785 canonical serialization makes stored idempotent 4xx error bodies byte-identical on
+  // replay (jsonb does not preserve JS insertion order).
+  res.end(canonicalizeJson(toErrorEnvelope(error, requestId)));
 }
 
 // Convenience used by middleware that has the response but not an explicit request ID.

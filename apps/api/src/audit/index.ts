@@ -2,6 +2,7 @@ export {
   AUDIT_METADATA_KEYS,
   AUDIT_OUTCOMES,
   IDENTITY_AUDIT_EVENT_TYPES,
+  LEDGER_AUDIT_EVENT_TYPES,
   SEEDED_AUDIT_EVENT_TYPES,
   isAuditMetadataKey,
   isSeededAuditEventType,
@@ -20,3 +21,9 @@ export {
   type AuditEventInput,
   type AuditTransactionRunner,
 } from './audit-writer.js';
+export {
+  writeLedgerAudit,
+  type LedgerAuditEventKey,
+  type LedgerAuditEventType,
+  type LedgerAuditInput,
+} from './ledger-audit.js';

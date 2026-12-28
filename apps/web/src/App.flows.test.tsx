@@ -540,7 +540,7 @@ describe('Reports flow', () => {
       expect(apiGet).toHaveBeenCalledWith(
         '/reports/categories',
         expect.objectContaining({
-          query: { from: '2026-11-01', to: '2026-11-30', interval: 'month' },
+          query: { from: '2026-11-01', to: '2026-11-30' },
         }),
       ),
     );

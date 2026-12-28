@@ -277,7 +277,7 @@ describe('ReportsScreen views and range', () => {
     expect(reportCalls('/reports/categories')).toEqual([
       {
         path: '/reports/categories',
-        query: { from: '2026-11-01', to: '2026-11-30', interval: 'month' },
+        query: { from: '2026-11-01', to: '2026-11-30' },
       },
     ]);
     const categoryPanel = screen.getByRole('tabpanel', { name: 'Category breakdown' });

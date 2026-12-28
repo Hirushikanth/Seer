@@ -23,6 +23,12 @@ function queryOptions(range: ReportRange, signal?: AbortSignal) {
   return signal === undefined ? { query } : { query, signal };
 }
 
+// Categories are grouped by category, not by time, so the contract accepts only from/to.
+function categoryQueryOptions(range: ReportRange, signal?: AbortSignal) {
+  const query = { from: range.from, to: range.to };
+  return signal === undefined ? { query } : { query, signal };
+}
+
 export function fetchIncomeExpenseReport(
   range: ReportRange,
   signal?: AbortSignal,
@@ -34,7 +40,7 @@ export function fetchCategoryReport(
   range: ReportRange,
   signal?: AbortSignal,
 ): Promise<CategoryReport> {
-  return apiGet<CategoryReport>('/reports/categories', queryOptions(range, signal));
+  return apiGet<CategoryReport>('/reports/categories', categoryQueryOptions(range, signal));
 }
 
 export function fetchBalanceReport(range: ReportRange, signal?: AbortSignal): Promise<BalanceReport> {

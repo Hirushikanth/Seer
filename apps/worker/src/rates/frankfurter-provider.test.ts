@@ -291,6 +291,45 @@ describe('FrankfurterRateProvider', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('reports a per-pair PINNED_SOURCE_UNAVAILABLE error when a non-empty pinned range response omits a requested pair', async () => {
+    const { calls, fetchImpl } = recordingFetch((url) =>
+      jsonResponse(
+        url.searchParams.get('base') === 'LKR'
+          ? [
+              { date: '2026-12-22', base: 'LKR', quote: 'USD', rate: 0.003 },
+              { date: '2026-12-28', base: 'LKR', quote: 'USD', rate: 0.0031 },
+            ]
+          : [],
+      ),
+    );
+    const provider = new FrankfurterRateProvider({
+      baseUrl: 'https://rates.example.test/v2',
+      fetchImpl,
+    });
+
+    const result = await provider.fetchRates({
+      pairs: [
+        { base: 'LKR', quote: 'USD' },
+        { base: 'LKR', quote: 'EUR' },
+      ],
+      window: { kind: 'range', from: '2026-12-20', to: '2026-12-28' },
+    });
+
+    expect(result.rates.map((rate) => `${rate.base}/${rate.quote}@${rate.rateDate}`)).toEqual([
+      'LKR/USD@2026-12-22',
+      'LKR/USD@2026-12-28',
+    ]);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toMatchObject({
+      code: 'PINNED_SOURCE_UNAVAILABLE',
+      base: 'LKR',
+      quote: 'EUR',
+      window: { kind: 'range', from: '2026-12-20', to: '2026-12-28' },
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url.searchParams.get('providers')).toBe('CBSL');
+  });
+
   it('returns typed network and timeout errors per pair while other groups still succeed', async () => {
     const { fetchImpl } = recordingFetch(async (url, init) => {
       if (url.searchParams.get('providers') === 'CBSL') {

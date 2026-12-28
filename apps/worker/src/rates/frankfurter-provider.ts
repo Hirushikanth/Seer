@@ -286,11 +286,13 @@ export class FrankfurterRateProvider implements RateProvider {
         } else {
           errors.push(new RateProviderError('NO_DATA', 'upstream has no rate for this pair/date', pair, window));
         }
-      } else if (group.pinned && payload.length === 0) {
+      } else if (group.pinned) {
         errors.push(
           new RateProviderError(
             'PINNED_SOURCE_UNAVAILABLE',
-            'pinned CBSL source returned no rows for this window; no fallback requested',
+            payload.length === 0
+              ? 'pinned CBSL source returned no rows for this window; no fallback requested'
+              : 'pinned CBSL source omitted this pair for the window; no fallback requested',
             pair,
             window,
           ),

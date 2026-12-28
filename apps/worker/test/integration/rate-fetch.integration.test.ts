@@ -101,6 +101,15 @@ async function failureAuditCount(): Promise<number> {
   });
 }
 
+async function latestFailureAuditId(): Promise<string | null> {
+  return withOwner(async (client) => {
+    const result = await client.query<{ id: string | null }>(
+      `SELECT max(id)::text AS id FROM audit_events WHERE action = 'ops.job.failure'`,
+    );
+    return result.rows[0]?.id ?? null;
+  });
+}
+
 describe('rate fetch job integration (PostgreSQL 16, lifecycle_worker)', () => {
   beforeAll(() => {
     pool = createWorkerPool(workerUrl);
@@ -139,6 +148,8 @@ describe('rate fetch job integration (PostgreSQL 16, lifecycle_worker)', () => {
       { policyname: 'rate_insert_fetched', cmd: 'INSERT', roles: '{lifecycle_worker}' },
     ]);
 
+    const failureAuditsBefore = await failureAuditCount();
+    const latestFailureAuditBefore = await latestFailureAuditId();
     const result = await runRateFetchJob({
       pool,
       provider,
@@ -158,6 +169,9 @@ describe('rate fetch job integration (PostgreSQL 16, lifecycle_worker)', () => {
       attempts: 1,
     });
     expect(result.errors).toEqual([]);
+    // Success path: no ops.job.failure audit row is written.
+    expect(await failureAuditCount()).toBe(failureAuditsBefore);
+    expect(await latestFailureAuditId()).toBe(latestFailureAuditBefore);
 
     const rows = await withOwner(async (client) =>
       (

@@ -4,8 +4,8 @@
 # Local mode (default): starts a disposable postgres:16 container on a random free host port with a
 # one-time random admin password, waits for it to be healthy, applies the migrations with
 # `prisma migrate deploy`, provisions the five runtime login roles with randomly generated
-# passwords, writes the owner and lifecycle_worker connection URLs to a temporary env file outside
-# the repository, runs the worker Vitest integration suite, and on exit (success or failure)
+# passwords, writes the owner, lifecycle_worker, eraser and audit_maintenance connection URLs to a
+# temporary env file outside the repository, runs the worker Vitest integration suite, and on exit (success or failure)
 # removes the container and the temp directory.
 #
 # External-database mode: when SEER_TEST_DB_OWNER_URL is already set (CI service container), no
@@ -119,6 +119,8 @@ SEER_TEST_DB_OWNER_URL="$OWNER_URL" ENV_FILE="$ENV_FILE" \
     const entries = [["SEER_TEST_DB_OWNER_URL", ownerUrl]];
     const roles = [
       ["SEER_TEST_DB_LIFECYCLE_WORKER_URL", "seer_lifecycle_worker", process.env.SEER_LIFECYCLE_WORKER_PASSWORD],
+      ["SEER_TEST_DB_ERASER_URL", "seer_eraser", process.env.SEER_ERASER_PASSWORD],
+      ["SEER_TEST_DB_AUDIT_MAINTENANCE_URL", "seer_audit_maintenance", process.env.SEER_AUDIT_MAINTENANCE_PASSWORD],
     ];
     for (const [key, login, password] of roles) {
       const url = new URL(ownerUrl);

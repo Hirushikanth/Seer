@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:integration": "bash test/integration/run.sh",
-    "test:integration:vitest": "vitest run --config vitest.integration.config.ts"
+    "test:integration:vitest": "vitest run --config vitest.integration.config.ts",
+    "drill:restore": "tsx test/drills/restore-drill.ts"
   },
   "dependencies": {
     "pg": "8.23.1"

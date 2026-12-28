@@ -1,8 +1,9 @@
-// Worker configuration parsed from environment variables. The worker only ever reads
-// LIFECYCLE_WORKER_DATABASE_URL for database access; DATABASE_URL is the owner credential
-// and must never be used by the running worker.
+// Worker configuration parsed from environment variables. The worker reads three role-specific
+// credentials (LIFECYCLE_WORKER_DATABASE_URL, ERASER_DATABASE_URL, AUDIT_MAINTENANCE_DATABASE_URL);
+// DATABASE_URL is the owner credential and must never be used by the running worker.
 
 import { hostname } from 'node:os';
+import path from 'node:path';
 import {
   DEFAULT_RATE_PROVIDER_BASE_URL,
   DEFAULT_RATE_PROVIDER_TIMEOUT_MS,
@@ -11,14 +12,35 @@ import { DEFAULT_RATE_FETCH_HORIZON_DAYS } from './rates/rate-fetch.job.js';
 
 export const DEFAULT_RATE_FETCH_INTERVAL_MS = 86_400_000;
 
+// Contract cadences (architecture section 9.1).
+export const DEFAULT_DELETION_SCAN_INTERVAL_MS = 3_600_000;
+export const DEFAULT_ERASURE_JOURNAL_INTERVAL_MS = 300_000;
+export const DEFAULT_ERASURE_DB_INTERVAL_MS = 300_000;
+export const DEFAULT_ERASURE_ACK_INTERVAL_MS = 900_000;
+export const DEFAULT_EXPIRY_SWEEP_INTERVAL_MS = 3_600_000;
+export const DEFAULT_RETENTION_PURGE_INTERVAL_MS = 86_400_000;
+export const DEFAULT_AUDIT_RETENTION_INTERVAL_MS = 86_400_000;
+
+export const DEFAULT_JOURNAL_DIR = 'var/erasure-journal';
+
 export interface WorkerConfig {
   readonly enabled: boolean;
   readonly databaseUrl: string | null;
+  readonly eraserDatabaseUrl: string | null;
+  readonly auditMaintenanceDatabaseUrl: string | null;
+  readonly journalDir: string;
   readonly workerId: string;
   readonly intervalMs: number;
   readonly horizonDays: number;
   readonly providerBaseUrl: string;
   readonly providerTimeoutMs: number;
+  readonly deletionScanIntervalMs: number;
+  readonly erasureJournalIntervalMs: number;
+  readonly erasureDbIntervalMs: number;
+  readonly erasureAckIntervalMs: number;
+  readonly expirySweepIntervalMs: number;
+  readonly retentionPurgeIntervalMs: number;
+  readonly auditRetentionIntervalMs: number;
 }
 
 function parseBoolean(raw: string | undefined, name: string, fallback: boolean): boolean {
@@ -61,36 +83,96 @@ function parseBaseUrl(raw: string | undefined): string {
   return value.replace(/\/+$/, '');
 }
 
+function parseRoleUrl(
+  raw: string | undefined,
+  name: string,
+  ownerUrl: string | null,
+): string | null {
+  const value = raw?.trim() || null;
+  if (value !== null && ownerUrl !== null && value === ownerUrl) {
+    throw new Error(`${name} must not equal the owner DATABASE_URL credential`);
+  }
+  return value;
+}
+
 export function defaultWorkerId(): string {
   return `worker-${hostname()}-${process.pid}`;
 }
 
 export function parseWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
   const enabled = parseBoolean(env['RATE_FETCH_ENABLED'], 'RATE_FETCH_ENABLED', true);
-  const databaseUrl = env['LIFECYCLE_WORKER_DATABASE_URL']?.trim() || null;
   const ownerUrl = env['DATABASE_URL']?.trim() || null;
-  if (databaseUrl !== null && ownerUrl !== null && databaseUrl === ownerUrl) {
-    throw new Error(
-      'LIFECYCLE_WORKER_DATABASE_URL must not equal the owner DATABASE_URL credential',
-    );
-  }
+  const databaseUrl = parseRoleUrl(
+    env['LIFECYCLE_WORKER_DATABASE_URL'],
+    'LIFECYCLE_WORKER_DATABASE_URL',
+    ownerUrl,
+  );
+  const eraserDatabaseUrl = parseRoleUrl(
+    env['ERASER_DATABASE_URL'],
+    'ERASER_DATABASE_URL',
+    ownerUrl,
+  );
+  const auditMaintenanceDatabaseUrl = parseRoleUrl(
+    env['AUDIT_MAINTENANCE_DATABASE_URL'],
+    'AUDIT_MAINTENANCE_DATABASE_URL',
+    ownerUrl,
+  );
   if (enabled && databaseUrl === null) {
     throw new Error(
       'LIFECYCLE_WORKER_DATABASE_URL is required when RATE_FETCH_ENABLED is true',
     );
   }
+  if (enabled && eraserDatabaseUrl === null) {
+    throw new Error('ERASER_DATABASE_URL is required when RATE_FETCH_ENABLED is true');
+  }
+  if (enabled && auditMaintenanceDatabaseUrl === null) {
+    throw new Error(
+      'AUDIT_MAINTENANCE_DATABASE_URL is required when RATE_FETCH_ENABLED is true',
+    );
+  }
+  if (
+    eraserDatabaseUrl !== null &&
+    databaseUrl !== null &&
+    eraserDatabaseUrl === databaseUrl
+  ) {
+    throw new Error('ERASER_DATABASE_URL must use the dedicated eraser login, not lifecycle_worker');
+  }
+  if (
+    auditMaintenanceDatabaseUrl !== null &&
+    (auditMaintenanceDatabaseUrl === databaseUrl ||
+      auditMaintenanceDatabaseUrl === eraserDatabaseUrl)
+  ) {
+    throw new Error(
+      'AUDIT_MAINTENANCE_DATABASE_URL must use the dedicated audit_maintenance login',
+    );
+  }
+
   const workerId = env['WORKER_ID']?.trim() || defaultWorkerId();
   if (workerId.length > 200) throw new Error('WORKER_ID must be at most 200 characters');
+
+  const journalDirRaw = env['SEER_JOURNAL_DIR']?.trim();
+  if (journalDirRaw !== undefined && journalDirRaw.length > 0 && journalDirRaw.includes('\0')) {
+    throw new Error('SEER_JOURNAL_DIR is invalid');
+  }
+  const journalDir = path.resolve(
+    process.cwd(),
+    journalDirRaw && journalDirRaw.length > 0 ? journalDirRaw : DEFAULT_JOURNAL_DIR,
+  );
+
+  const intervalBounds = { min: 1, max: 31_536_000_000 };
 
   return {
     enabled,
     databaseUrl,
+    eraserDatabaseUrl,
+    auditMaintenanceDatabaseUrl,
+    journalDir,
     workerId,
     intervalMs: parseInteger(
       env['RATE_FETCH_INTERVAL_MS'],
       'RATE_FETCH_INTERVAL_MS',
       DEFAULT_RATE_FETCH_INTERVAL_MS,
-      { min: 1, max: 31_536_000_000 },
+      intervalBounds,
     ),
     horizonDays: parseInteger(
       env['RATE_FETCH_HORIZON_DAYS'],
@@ -104,6 +186,48 @@ export function parseWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerC
       'RATE_PROVIDER_TIMEOUT_MS',
       DEFAULT_RATE_PROVIDER_TIMEOUT_MS,
       { min: 1, max: 600_000 },
+    ),
+    deletionScanIntervalMs: parseInteger(
+      env['DELETION_SCAN_INTERVAL_MS'],
+      'DELETION_SCAN_INTERVAL_MS',
+      DEFAULT_DELETION_SCAN_INTERVAL_MS,
+      intervalBounds,
+    ),
+    erasureJournalIntervalMs: parseInteger(
+      env['ERASURE_JOURNAL_INTERVAL_MS'],
+      'ERASURE_JOURNAL_INTERVAL_MS',
+      DEFAULT_ERASURE_JOURNAL_INTERVAL_MS,
+      intervalBounds,
+    ),
+    erasureDbIntervalMs: parseInteger(
+      env['ERASURE_DB_INTERVAL_MS'],
+      'ERASURE_DB_INTERVAL_MS',
+      DEFAULT_ERASURE_DB_INTERVAL_MS,
+      intervalBounds,
+    ),
+    erasureAckIntervalMs: parseInteger(
+      env['ERASURE_ACK_INTERVAL_MS'],
+      'ERASURE_ACK_INTERVAL_MS',
+      DEFAULT_ERASURE_ACK_INTERVAL_MS,
+      intervalBounds,
+    ),
+    expirySweepIntervalMs: parseInteger(
+      env['EXPIRY_SWEEP_INTERVAL_MS'],
+      'EXPIRY_SWEEP_INTERVAL_MS',
+      DEFAULT_EXPIRY_SWEEP_INTERVAL_MS,
+      intervalBounds,
+    ),
+    retentionPurgeIntervalMs: parseInteger(
+      env['RETENTION_PURGE_INTERVAL_MS'],
+      'RETENTION_PURGE_INTERVAL_MS',
+      DEFAULT_RETENTION_PURGE_INTERVAL_MS,
+      intervalBounds,
+    ),
+    auditRetentionIntervalMs: parseInteger(
+      env['AUDIT_RETENTION_INTERVAL_MS'],
+      'AUDIT_RETENTION_INTERVAL_MS',
+      DEFAULT_AUDIT_RETENTION_INTERVAL_MS,
+      intervalBounds,
     ),
   };
 }

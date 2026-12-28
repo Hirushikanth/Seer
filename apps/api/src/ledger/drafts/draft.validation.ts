@@ -8,6 +8,7 @@
 // refund rules and required-field completeness) happens when the draft is posted.
 import {
   MAX_CURRENCY_DECIMAL_PLACES,
+  MAX_TAGS_PER_ENTRY,
   isValidIsoDate,
   validateNonNegativeMoney,
   validatePositiveMoney,
@@ -231,6 +232,14 @@ function parseTagIds(body: Record<string, unknown>, errors: ErrorField[]): void 
   if (raw === undefined) return;
   if (!Array.isArray(raw)) {
     errors.push({ path: 'tagIds', code: 'INVALID_TYPE', message: 'This field must be an array.' });
+    return;
+  }
+  if (raw.length > MAX_TAGS_PER_ENTRY) {
+    errors.push({
+      path: 'tagIds',
+      code: 'TOO_MANY_ITEMS',
+      message: `At most ${String(MAX_TAGS_PER_ENTRY)} tags are allowed.`,
+    });
     return;
   }
   const seen = new Set<string>();

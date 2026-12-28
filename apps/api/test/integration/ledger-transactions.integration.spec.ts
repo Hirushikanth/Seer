@@ -2001,4 +2001,55 @@ describe('ledger transactions API (PostgreSQL 16)', () => {
     expect(await ledgerAuditRowsFor(user.userId)).toHaveLength(0);
     expect(await countForUser('ledger_accounts', user.userId)).toBe(1);
   });
+  it('enforces the max tag count cap so responses stay within the 16 KB idempotency limit', async () => {
+    const user = await newUser();
+    const account = await insertAccountFixture(pools, user.userId, { currency: 'LKR' });
+    const food = await findBuiltinCategoryFixture(pools, user.userId, 'expense_food');
+    const tagIds: string[] = [];
+    for (let i = 0; i < 21; i += 1) {
+      tagIds.push((await insertTagFixture(pools, user.userId)).id);
+    }
+    const date = daysAgo(1);
+    const tooMany = await createTransaction(user.client, {
+      type: 'EXPENSE',
+      date,
+      accountId: account.id,
+      amount: '10.00',
+      categories: [{ categoryId: food.id, amount: '10.00' }],
+      tagIds,
+    });
+    expect(tooMany.status).toBe(422);
+    expect((tooMany.body as { error: { code: string } }).error.code).toBe('VALIDATION_FAILED');
+    expect(
+      (
+        tooMany.body as {
+          error: { fields: Array<{ path: string; code: string }> };
+        }
+      ).error.fields,
+    ).toContainEqual(expect.objectContaining({ path: 'tagIds', code: 'TOO_MANY_ITEMS' }));
+
+    const key = generateIdempotencyKey();
+    const capped = await createTransaction(
+      user.client,
+      {
+        type: 'EXPENSE',
+        date,
+        accountId: account.id,
+        amount: '10.00',
+        categories: [{ categoryId: food.id, amount: '10.00' }],
+        tagIds: tagIds.slice(0, 20),
+      },
+      key,
+    );
+    expect(capped.status).toBe(201);
+    expect((capped.body as TransactionDto).tagIds).toHaveLength(20);
+    const storedSize = await ownerQuery<{ size: number }>(
+      `SELECT pg_column_size(response_body)::int AS size
+         FROM idempotency_keys
+        WHERE user_id = $1::uuid AND key = $2`,
+      [user.userId, key],
+    );
+    expect(storedSize[0]?.size ?? 0).toBeLessThanOrEqual(16384);
+  });
+
 });

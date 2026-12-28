@@ -211,6 +211,35 @@ describe('parseEntryInput structural validation', () => {
     expect(fieldFor(emptyCategories, 'categories')?.code).toBe('MIN_ITEMS');
   });
 
+  it('caps tagIds at MAX_TAGS_PER_ENTRY with 422 TOO_MANY_ITEMS', () => {
+    const tagIds = (count: number): string[] =>
+      Array.from(
+        { length: count },
+        (_, index) => `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      );
+    expect(
+      parseEntryInput({
+        type: 'INCOME',
+        date: '2026-01-15',
+        accountId: ACCOUNT_ID,
+        amount: '1.00',
+        categories: [{ categoryId: CATEGORY_ID, amount: '1.00' }],
+        tagIds: tagIds(20),
+      }).tagIds,
+    ).toHaveLength(20);
+    const tooMany = captureSeerError(() =>
+      parseEntryInput({
+        type: 'INCOME',
+        date: '2026-01-15',
+        accountId: ACCOUNT_ID,
+        amount: '1.00',
+        categories: [{ categoryId: CATEGORY_ID, amount: '1.00' }],
+        tagIds: tagIds(21),
+      }),
+    );
+    expect(fieldFor(tooMany, 'tagIds')?.code).toBe('TOO_MANY_ITEMS');
+  });
+
   it('parses CorrectionRequest and prefixes nested field paths', () => {
     const parsed = parseCorrectionRequest({
       replacement: {

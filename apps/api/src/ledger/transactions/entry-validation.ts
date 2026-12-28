@@ -7,6 +7,7 @@ import { Injectable } from '@nestjs/common';
 import type { QueryExecutor } from '../../db/index.js';
 import { SeerError, type ErrorField } from '../../common/errors/index.js';
 import {
+  MAX_TAGS_PER_ENTRY,
   applyMoneySign,
   assertUserDate,
   compareMoney,
@@ -234,6 +235,14 @@ function parseTagIds(
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw)) {
     errors.push({ path, code: 'INVALID_TYPE', message: 'This field must be an array.' });
+    return undefined;
+  }
+  if (raw.length > MAX_TAGS_PER_ENTRY) {
+    errors.push({
+      path,
+      code: 'TOO_MANY_ITEMS',
+      message: `At most ${String(MAX_TAGS_PER_ENTRY)} tags are allowed.`,
+    });
     return undefined;
   }
   const result: string[] = [];

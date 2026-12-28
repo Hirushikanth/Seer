@@ -118,6 +118,7 @@ export {
   type PlatformKernelOptions,
 } from './install-platform-kernel.js';
 export * from './errors/index.js';
+export { MAX_TAGS_PER_ENTRY } from './entry-limits.js';
 export type {
   BodyCarrier,
   NextFunction,

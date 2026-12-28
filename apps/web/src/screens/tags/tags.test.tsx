@@ -43,7 +43,7 @@ const TAX_2025: Tag = { id: tagId(4), name: 'Tax 2025', archivedAt: ARCHIVED_AT,
 const ALL_TAGS: readonly Tag[] = [TRAVEL, REIMBURSABLE, OLD_PROJECT, TAX_2025];
 
 function idempotentResult<T>(data: T) {
-  return { data, idempotencyKey: 'test-idempotency-key-0001', replayed: false };
+  return { data, idempotencyKey: 'test-idempotency-key', replayed: false };
 }
 
 function renderTags() {
@@ -370,7 +370,7 @@ describe('TagsScreen archive, unarchive and delete', () => {
   it('deletes an unused tag and refetches the list', async () => {
     vi.mocked(apiDeleteIdempotent).mockResolvedValue({
       data: undefined,
-      idempotencyKey: 'test-idempotency-key-0001',
+      idempotencyKey: 'test-idempotency-key',
       replayed: false,
     });
     const { invalidateSpy } = await renderLoaded();

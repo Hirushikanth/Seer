@@ -146,7 +146,7 @@ const ALL_CATEGORIES: readonly Category[] = [
 ];
 
 function idempotentResult<T>(data: T) {
-  return { data, idempotencyKey: 'test-idempotency-key-0001', replayed: false };
+  return { data, idempotencyKey: 'test-idempotency-key', replayed: false };
 }
 
 function renderCategories() {
@@ -633,7 +633,7 @@ describe('CategoriesScreen archive, unarchive and delete', () => {
   it('deletes an unused custom category and refetches the list', async () => {
     vi.mocked(apiDeleteIdempotent).mockResolvedValue({
       data: undefined,
-      idempotencyKey: 'test-idempotency-key-0001',
+      idempotencyKey: 'test-idempotency-key',
       replayed: false,
     });
     const { invalidateSpy } = await renderLoaded();

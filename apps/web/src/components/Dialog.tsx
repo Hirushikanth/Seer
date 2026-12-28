@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { cx } from './field-utils';
 
@@ -63,7 +63,9 @@ export function Dialog({
   const titleId = `dialog-${safeId}-title`;
   const descriptionId = `dialog-${safeId}-description`;
 
-  useEffect(() => {
+  // Keep the latest onClose in a layout effect so key/backdrop handlers never invoke a stale
+  // closure (e.g. ConfirmDialog's loading guard) in the window before passive effects flush.
+  useLayoutEffect(() => {
     onCloseRef.current = onClose;
   });
 

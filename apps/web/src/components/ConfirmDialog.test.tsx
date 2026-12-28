@@ -91,6 +91,43 @@ describe('ConfirmDialog (shared)', () => {
     await expectNoA11yViolations(document.body);
   });
 
+  it('honours Escape immediately after a rejected confirm renders its error', async () => {
+    const pending = deferred();
+    const onCancel = vi.fn();
+    const onConfirm = vi.fn(() => pending.promise);
+    render(
+      <ConfirmDialog
+        title="Revoke device?"
+        confirmLabel="Revoke"
+        onCancel={onCancel}
+        onConfirm={onConfirm}
+      />,
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Revoke device?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }));
+    pending.reject(
+      new ApiError({
+        status: 409,
+        code: 'ACCOUNT_NOT_EMPTY',
+        message: 'Still in use.',
+        requestId: 'req-confirm-race',
+      }),
+    );
+    // Resolve on the DOM mutation that commits the error, before React's passive effects flush.
+    await new Promise<void>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (dialog.querySelector('[role="alert"]') !== null) {
+          observer.disconnect();
+          resolve();
+        }
+      });
+      observer.observe(dialog, { subtree: true, childList: true, characterData: true });
+    });
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
   it('supports a custom renderError and resolves through onConfirm', async () => {
     const onCancel = vi.fn();
     const onConfirm = vi

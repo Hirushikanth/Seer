@@ -96,8 +96,8 @@ describe('Archive and unarchive', () => {
     expect(accountsGetCount()).toBe(1);
 
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(trigger).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it('archives with an Idempotency-Key, shows a notice and refetches the list into the archived section', async () => {

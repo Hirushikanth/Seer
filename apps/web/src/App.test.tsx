@@ -2,13 +2,22 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { ApiError, setCsrfToken } from './lib/api-client';
+import {
+  ApiError,
+  apiDeleteIdempotent,
+  apiGet,
+  apiPatch,
+  apiPatchIdempotent,
+  apiPostIdempotent,
+  apiPutIdempotent,
+  setCsrfToken,
+} from './lib/api-client';
 import { endSession, fetchSession } from './lib/auth-api';
 import { navigate } from './lib/router';
 import { SessionProvider } from './lib/session';
 import { expectNoA11yViolations } from './test/axe';
 import { createTestQueryClient } from './test/utils';
-import type { SessionView, User } from './lib/types';
+import type { CurrencyItem, SessionView, User } from './lib/types';
 
 vi.mock('./lib/auth-api', () => ({
   signUp: vi.fn(),
@@ -17,6 +26,48 @@ vi.mock('./lib/auth-api', () => ({
   fetchSession: vi.fn(),
   endSession: vi.fn(),
 }));
+
+vi.mock('./lib/api-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./lib/api-client')>();
+  return {
+    ...actual,
+    apiGet: vi.fn(),
+    apiPatch: vi.fn(),
+    apiPatchIdempotent: vi.fn(),
+    apiPostIdempotent: vi.fn(),
+    apiPutIdempotent: vi.fn(),
+    apiDeleteIdempotent: vi.fn(),
+  };
+});
+
+const CURRENCIES: readonly CurrencyItem[] = [
+  { code: 'LKR', decimalPlaces: 2 },
+  { code: 'USD', decimalPlaces: 2 },
+  { code: 'JPY', decimalPlaces: 0 },
+];
+
+function installCalmApi(): void {
+  vi.mocked(apiGet).mockImplementation(async (path: string) => {
+    switch (path) {
+      case '/meta/currencies':
+        return { items: CURRENCIES } as never;
+      case '/accounts':
+        return { items: [] } as never;
+      case '/categories':
+        return { items: [] } as never;
+      case '/tags':
+        return { items: [] } as never;
+      case '/transactions':
+        return { items: [], nextCursor: null } as never;
+      case '/transaction-drafts':
+        return { items: [], nextCursor: null } as never;
+      case '/settings':
+        return user as never;
+      default:
+        throw new Error(`Unexpected GET ${path}`);
+    }
+  });
+}
 
 const user: User = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -59,6 +110,13 @@ beforeEach(() => {
   vi.mocked(endSession).mockReset();
   vi.mocked(fetchSession).mockResolvedValue(sessionView());
   vi.mocked(endSession).mockResolvedValue(undefined);
+  vi.mocked(apiGet).mockReset();
+  vi.mocked(apiPatch).mockReset();
+  vi.mocked(apiPatchIdempotent).mockReset();
+  vi.mocked(apiPostIdempotent).mockReset();
+  vi.mocked(apiPutIdempotent).mockReset();
+  vi.mocked(apiDeleteIdempotent).mockReset();
+  installCalmApi();
   setCsrfToken(null);
   window.history.replaceState(null, '', '/');
   document.documentElement.removeAttribute('data-theme');
@@ -108,9 +166,13 @@ describe('App shell (authenticated)', () => {
     ['/drafts', 'Drafts'],
     ['/history', 'History'],
     ['/settings', 'Settings'],
-  ])('renders the placeholder screen for %s', async (path, heading) => {
+  ])('renders the %s screen against mocked API data without error states', async (path, heading) => {
     renderAppAt(path);
     expect(await findHeading(heading)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/Loading /)).not.toBeInTheDocument());
+    expect(screen.queryByText(/Could not load/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Unable to reach the server/)).not.toBeInTheDocument();
+    expect(apiGet).toHaveBeenCalled();
   });
 
   it('renders a not-found block for unknown routes', async () => {

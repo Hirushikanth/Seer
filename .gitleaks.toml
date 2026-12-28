@@ -20,3 +20,17 @@ paths = [
   '''^apps/web/src/screens/categories/categories\.test\.tsx$''',
   '''^apps/web/src/screens/tags/tags\.test\.tsx$''',
 ]
+
+# Narrow allowlist for a historical test description only: commit 37f6c05 introduced the phrase
+# `revoked/missing` in the title of a device-reset integration test ("stale reauth, revoked/missing
+# sessions"). It is English prose in a test description, never a credential; the title now reads
+# "revoked or missing". This entry covers only that exact string in that one spec file so the
+# history scan stays meaningful everywhere else.
+[[allowlists]]
+description = "Historical prose phrase in device-reset integration spec title"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^revoked/missing$''']
+paths = [
+  '''^apps/api/test/integration/device-reset\.integration\.spec\.ts$''',
+]

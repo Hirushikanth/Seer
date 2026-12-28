@@ -1013,7 +1013,7 @@ describe('trusted devices and device-reset state machine (PostgreSQL 16, booted 
     );
   });
 
-  it('DELETE /device-reset rejects too-new sessions, stale reauth, revoked/missing sessions and no pending request', async () => {
+  it('DELETE /device-reset rejects too-new sessions, stale reauth, revoked or missing sessions and no pending request', async () => {
     const user = await signupUser(server, config);
     const device = await createTrustedDevice(server, config, user, {
       name: 'Phone',

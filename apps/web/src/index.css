@@ -1,1 +1,13 @@
 @import "tailwindcss";
+
+/* Theme is applied as data-theme="light" | "dark" on <html> (see src/lib/theme.ts), so the
+   resolved preference drives every `dark:` utility instead of the media query alone. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}

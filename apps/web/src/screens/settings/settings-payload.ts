@@ -3,6 +3,7 @@
 // SettingsUpdate / Preferences). Only changed fields are submitted, preferences are merged by
 // the API field-by-field, and an empty payload is never sent ({} is rejected with 422).
 import { isApiError } from '../../lib/api-client';
+import type { SettingsUpdate } from '../../lib/ledger-types';
 import type {
   DateFormat,
   NumberFormat,
@@ -48,11 +49,7 @@ export type SettingsField =
 export type SettingsFieldErrors = Partial<Record<SettingsField, string>>;
 
 /** PATCH /settings body: only changed fields; preferences only changed keys. */
-export interface SettingsUpdatePayload {
-  reportingCurrency?: string;
-  timeZone?: string;
-  preferences?: Preferences;
-}
+export type SettingsUpdatePayload = SettingsUpdate;
 
 export function formValuesFromUser(user: User): SettingsFormValues {
   return {

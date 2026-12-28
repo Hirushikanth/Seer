@@ -6,7 +6,7 @@ import { useSession } from '../../lib/session-context';
 import type { User } from '../../lib/types';
 import { SETTINGS_QUERY_KEY } from './settings-payload';
 import { SettingsForm } from './SettingsForm';
-import type { AccountListDto } from './types';
+import type { AccountListDto } from '../../lib/ledger-types';
 
 const ACCOUNTS_QUERY_KEY = ['settings', 'accounts'] as const;
 

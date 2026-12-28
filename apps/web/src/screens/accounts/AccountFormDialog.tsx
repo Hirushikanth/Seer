@@ -11,7 +11,7 @@ import {
   TextField,
 } from '../../components';
 import {
-  apiPatch,
+  apiPatchIdempotent,
   apiPostIdempotent,
   isApiError,
   newIdempotencyKey,
@@ -36,7 +36,7 @@ import {
   type AccountFormValues,
 } from './account-payloads';
 import type { CurrenciesQuery } from './queries';
-import type { Account, AccountType, OpeningBalanceInput } from './types';
+import type { Account, AccountType, OpeningBalanceInput } from '../../lib/ledger-types';
 import { MutationErrorAlert } from './MutationErrorAlert';
 
 export interface AccountFormDialogProps {
@@ -244,11 +244,10 @@ export function AccountFormDialog({
         saved = result.data;
       } else {
         const body = buildAccountUpdateBody(editing, values);
-        // PATCH /accounts/{id} requires an Idempotency-Key; the shared client exposes
-        // apiPatch but no apiPatchIdempotent helper, so the header is passed explicitly.
-        saved = await apiPatch<Account>(`/accounts/${editing.id}`, body, {
-          headers: { 'Idempotency-Key': key },
+        const result = await apiPatchIdempotent<Account>(`/accounts/${editing.id}`, body, {
+          idempotencyKey: key,
         });
+        saved = result.data;
       }
       keyRef.current = null;
       onSaved(saved, mode);

@@ -119,6 +119,10 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     [queryClient],
   );
 
+  const updateUser = useCallback((user: User): void => {
+    setState((previous) => ({ ...previous, user }));
+  }, []);
+
   const signOut = useCallback(async (): Promise<void> => {
     try {
       await endSession();
@@ -141,10 +145,11 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       expiresAt: state.expiresAt,
       error: state.error,
       establishSession,
+      updateUser,
       signOut,
       refresh,
     }),
-    [state, establishSession, signOut, refresh],
+    [state, establishSession, updateUser, signOut, refresh],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

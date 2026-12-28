@@ -19,7 +19,7 @@ import {
   type HistoryFilterValues,
   type HistoryQueryParams,
 } from './history-query';
-import type { AccountDto, CategoryDto, TagDto } from './types';
+import type { AccountDto, CategoryDto, TagDto } from '../../lib/ledger-types';
 
 export interface HistoryFiltersProps {
   readonly values: HistoryFilterValues;

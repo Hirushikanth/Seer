@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import type { CurrencyItem, DateFormat, NumberFormat } from '../../lib/types';
 import { accountDate, accountMoney } from './account-display';
-import type { Account } from './types';
+import type { Account } from '../../lib/ledger-types';
 
 export interface AccountFactsProps {
   readonly account: Account;
@@ -27,7 +27,9 @@ export function AccountFacts({ account, numberFormat, dateFormat, currencyItems 
     },
   ];
 
-  if (account.reportingValue !== null) {
+  // Same-currency accounts report a value identical to the balance; only show the separate
+  // reporting value when it adds information (a converted amount in another currency).
+  if (account.reportingValue !== null && account.reportingValue.source !== 'SAME_CURRENCY') {
     facts.push({
       label: 'Reporting value',
       value: accountMoney(

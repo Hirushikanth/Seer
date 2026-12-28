@@ -3,7 +3,7 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { apiGet } from '../../lib/api-client';
 import type { CurrencyList } from '../../lib/types';
-import type { AccountList } from './types';
+import type { AccountList } from '../../lib/ledger-types';
 
 export const ACCOUNTS_QUERY_KEY = ['accounts'] as const;
 

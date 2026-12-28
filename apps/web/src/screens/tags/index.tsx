@@ -20,7 +20,7 @@ import {
   unarchiveTag,
   useTags,
 } from './tags-api';
-import type { Tag } from './types';
+import type { Tag } from '../../lib/ledger-types';
 
 // README "Short hint on entry surfaces" copy for tag names.
 const FREE_TEXT_CUE =

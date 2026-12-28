@@ -16,13 +16,13 @@ import {
   isApiError,
 } from '../../lib/api-client';
 import { useSession } from '../../lib/session-context';
-import {
-  WARNING_MESSAGES,
-  type DraftDto,
-  type DraftListDto,
-  type TransactionDto,
-  type WarningCode,
-} from '../entry/api-types';
+import type {
+  DraftDto,
+  DraftListDto,
+  TransactionDto,
+  WarningCode,
+} from '../../lib/ledger-types';
+import { WARNING_MESSAGES } from '../entry/entry-constants';
 import { presentError } from '../entry/error-copy';
 import { EntryForm } from '../entry/entry-form';
 import {

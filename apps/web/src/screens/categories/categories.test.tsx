@@ -5,13 +5,13 @@ import {
   ApiError,
   apiDeleteIdempotent,
   apiGet,
-  apiPatch,
+  apiPatchIdempotent,
   apiPostIdempotent,
 } from '../../lib/api-client';
 import { expectNoA11yViolations } from '../../test/axe';
 import { createTestQueryClient } from '../../test/utils';
 import CategoriesScreen from './index';
-import type { Category, CategoryKind } from './types';
+import type { Category, CategoryKind } from '../../lib/ledger-types';
 
 vi.mock('../../lib/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api-client')>();
@@ -19,7 +19,7 @@ vi.mock('../../lib/api-client', async (importOriginal) => {
     ...actual,
     apiGet: vi.fn(),
     apiPostIdempotent: vi.fn(),
-    apiPatch: vi.fn(),
+    apiPatchIdempotent: vi.fn(),
     apiDeleteIdempotent: vi.fn(),
   };
 });
@@ -176,7 +176,7 @@ function openCreateDialog(): HTMLElement {
 beforeEach(() => {
   vi.mocked(apiGet).mockReset();
   vi.mocked(apiPostIdempotent).mockReset();
-  vi.mocked(apiPatch).mockReset();
+  vi.mocked(apiPatchIdempotent).mockReset();
   vi.mocked(apiDeleteIdempotent).mockReset();
   vi.mocked(apiGet).mockResolvedValue({ items: ALL_CATEGORIES });
 });
@@ -423,11 +423,13 @@ describe('CategoriesScreen create', () => {
 
 describe('CategoriesScreen edit', () => {
   it('excludes the category itself and its descendants from parent options when reparenting', async () => {
-    vi.mocked(apiPatch).mockResolvedValue({
-      ...SUBSCRIPTIONS,
-      name: 'Home subscriptions',
-      parentId: TRAVEL.id,
-    });
+    vi.mocked(apiPatchIdempotent).mockResolvedValue(
+      idempotentResult({
+        ...SUBSCRIPTIONS,
+        name: 'Home subscriptions',
+        parentId: TRAVEL.id,
+      }),
+    );
     const { invalidateSpy } = await renderLoaded();
     fireEvent.click(screen.getByRole('button', { name: 'Edit Subscriptions' }));
     const dialog = screen.getByRole('dialog', { name: 'Edit category' });
@@ -452,13 +454,12 @@ describe('CategoriesScreen edit', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() =>
-      expect(apiPatch).toHaveBeenCalledWith(
+      expect(apiPatchIdempotent).toHaveBeenCalledWith(
         `/categories/${SUBSCRIPTIONS.id}`,
         { name: 'Home subscriptions', kind: 'EXPENSE', parentId: TRAVEL.id },
-        { headers: { 'Idempotency-Key': expect.stringMatching(/^[A-Za-z0-9_-]{16,128}$/) } },
       ),
     );
-    const body = vi.mocked(apiPatch).mock.calls[0]?.[1] as Record<string, unknown>;
+    const body = vi.mocked(apiPatchIdempotent).mock.calls[0]?.[1] as Record<string, unknown>;
     expect(Object.keys(body).sort()).toEqual(['kind', 'name', 'parentId']);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['categories'] });
@@ -467,7 +468,7 @@ describe('CategoriesScreen edit', () => {
   });
 
   it('surfaces 409 CATEGORY_IN_USE plainly when changing the kind of a category in use', async () => {
-    vi.mocked(apiPatch).mockRejectedValue(
+    vi.mocked(apiPatchIdempotent).mockRejectedValue(
       new ApiError({
         status: 409,
         code: 'CATEGORY_IN_USE',
@@ -486,10 +487,9 @@ describe('CategoriesScreen edit', () => {
       'This category is in use. Categories with entries, subcategories or budgets keep their kind, so it cannot be changed.',
     );
     expect(alert).toHaveTextContent('Reference: req-in-use');
-    expect(apiPatch).toHaveBeenCalledWith(
+    expect(apiPatchIdempotent).toHaveBeenCalledWith(
       `/categories/${TRAVEL.id}`,
       { name: 'Travel', kind: 'INCOME', parentId: null },
-      expect.any(Object),
     );
     expect(invalidateSpy).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Edit category' })).toBeInTheDocument();

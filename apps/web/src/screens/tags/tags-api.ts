@@ -4,11 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import {
   apiDeleteIdempotent,
   apiGet,
-  apiPatch,
+  apiPatchIdempotent,
   apiPostIdempotent,
-  newIdempotencyKey,
 } from '../../lib/api-client';
-import type { Tag, TagList, TagWriteInput } from './types';
+import type { Tag, TagList, TagWriteInput } from '../../lib/ledger-types';
 
 export const TAGS_QUERY_KEY = ['tags'] as const;
 
@@ -30,12 +29,14 @@ export async function createTag(input: TagWriteInput): Promise<Tag> {
   return result.data;
 }
 
-// PATCH /tags/{id} is starred; the shared client has no apiPatchIdempotent yet, so the key is
-// sent explicitly through apiPatch's public header option (no shared-file edit needed).
-export function renameTag(id: string, input: TagWriteInput): Promise<Tag> {
-  return apiPatch<Tag>(`/tags/${encodeURIComponent(id)}`, { name: input.name }, {
-    headers: { 'Idempotency-Key': newIdempotencyKey() },
-  });
+// PATCH /tags/{id} is starred; the shared helper generates a fresh key per call and sends the
+// Idempotency-Key header.
+export async function renameTag(id: string, input: TagWriteInput): Promise<Tag> {
+  const result = await apiPatchIdempotent<Tag>(
+    `/tags/${encodeURIComponent(id)}`,
+    { name: input.name },
+  );
+  return result.data;
 }
 
 export async function archiveTag(id: string): Promise<Tag> {

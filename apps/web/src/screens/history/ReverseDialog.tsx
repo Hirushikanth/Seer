@@ -10,7 +10,7 @@ import {
 } from '../../lib/api-client';
 import { formatDate } from '../../lib/format';
 import type { DateFormat } from '../../lib/types';
-import type { TransactionDto } from './types';
+import type { TransactionDto } from '../../lib/ledger-types';
 
 function reverseErrorMessage(error: unknown): string {
   if (isApiError(error)) {

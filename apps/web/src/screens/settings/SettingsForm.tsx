@@ -29,7 +29,7 @@ import {
   type SettingsFieldErrors,
   type SettingsFormValues,
 } from './settings-payload';
-import type { AccountOptionDto } from './types';
+import type { AccountOptionDto } from '../../lib/ledger-types';
 
 const THEME_LABELS: Readonly<Record<ThemePreference, string>> = {
   system: 'System',
@@ -147,9 +147,10 @@ export function SettingsForm({ user, accounts, currencies, readOnly }: SettingsF
       setValues(normalized);
       setErrors({});
       setSaved(true);
-      // Update the session user the shell reads (theme/date/number preferences) immediately,
-      // then refresh session metadata (pending device reset, expiry) from GET /session.
-      session.establishSession({ user: updated, csrfToken: session.csrfToken ?? '' });
+      // Update the session user the shell reads (theme/date/number preferences) immediately
+      // without touching CSRF/device-reset/expiry state, then refresh session metadata
+      // (pending device reset, expiry) from GET /session.
+      session.updateUser(updated);
       queryClient.setQueryData(SETTINGS_QUERY_KEY, updated);
       void session.refresh();
     } catch (error) {

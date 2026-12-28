@@ -4,14 +4,13 @@
 import { isValidIsoDate } from '../../lib/format';
 import { validateMoneyString } from '../../lib/money';
 import { validateDateString } from '../../lib/validation';
+import type { AccountDto, CategoryDto } from '../../lib/ledger-types';
 import {
   MAX_TAGS_PER_ENTRY,
   MIN_ENTRY_DATE,
   NOTES_MAX_LENGTH,
   PAYEE_MAX_LENGTH,
-  type AccountDto,
-  type CategoryDto,
-} from './api-types';
+} from './entry-constants';
 import { compareDecimals, sumDecimals } from './decimal';
 import type { FormValues } from './form-values';
 

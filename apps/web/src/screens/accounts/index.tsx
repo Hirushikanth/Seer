@@ -19,7 +19,7 @@ import { OpeningBalanceDialog } from './OpeningBalanceDialog';
 import { accountMoney } from './account-display';
 import { isRetryableWithSameKey } from './account-errors';
 import { ACCOUNTS_QUERY_KEY, useAccounts } from './queries';
-import type { Account } from './types';
+import type { Account } from '../../lib/ledger-types';
 
 type DialogState =
   | { readonly kind: 'create' }

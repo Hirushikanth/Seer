@@ -26,14 +26,14 @@ import {
   sessionFixture,
   stubListApi,
 } from './accounts-test-helpers';
-import type { Account } from './types';
+import type { Account } from '../../lib/ledger-types';
 
 vi.mock('../../lib/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api-client')>();
   return {
     ...actual,
     apiGet: vi.fn(),
-    apiPatch: vi.fn(),
+    apiPatchIdempotent: vi.fn(),
     apiPostIdempotent: vi.fn(),
     apiPutIdempotent: vi.fn(),
     apiDeleteIdempotent: vi.fn(),

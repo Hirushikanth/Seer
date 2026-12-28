@@ -10,7 +10,7 @@ import {
 } from '../../lib/api-client';
 import { expectNoA11yViolations } from '../../test/axe';
 import DraftsScreen from './index';
-import type { DraftDto, DraftListDto, TransactionDto } from '../entry/api-types';
+import type { DraftDto, DraftListDto, TransactionDto } from '../../lib/ledger-types';
 import { formatExpiryDate } from '../entry/form-values';
 import {
   ACC_BANK_LKR,

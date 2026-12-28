@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TransactionDto } from './api-types';
+import type { TransactionDto } from '../../lib/ledger-types';
 import {
   createDefaultValues,
   draftInputFromValues,

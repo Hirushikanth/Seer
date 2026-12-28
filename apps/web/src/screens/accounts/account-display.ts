@@ -3,7 +3,7 @@
 import { formatDate, formatMoney } from '../../lib/format';
 import { decimalPlacesFor } from '../../lib/meta';
 import type { CurrencyItem, DateFormat, NumberFormat } from '../../lib/types';
-import type { Account, AccountType, WarningCode } from './types';
+import type { Account, AccountType, WarningCode } from '../../lib/ledger-types';
 
 export const ACCOUNT_TYPES: readonly AccountType[] = ['CASH', 'BANK', 'EWALLET', 'CARD'];
 

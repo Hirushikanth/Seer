@@ -18,7 +18,7 @@ import type {
   TagList,
   TransactionDto,
   TransactionListDto,
-} from './api-types';
+} from '../../lib/ledger-types';
 
 export const USER: User = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -311,6 +311,7 @@ export function makeSession(user: User = USER): SessionContextValue {
     expiresAt: null,
     error: null,
     establishSession: vi.fn(),
+    updateUser: vi.fn(),
     signOut: vi.fn(),
     refresh: vi.fn(),
   };

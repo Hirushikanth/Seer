@@ -7,7 +7,7 @@ import type {
   AccountType,
   AccountUpdateBody,
   OpeningBalanceInput,
-} from './types';
+} from '../../lib/ledger-types';
 
 export interface AccountFormValues {
   readonly name: string;

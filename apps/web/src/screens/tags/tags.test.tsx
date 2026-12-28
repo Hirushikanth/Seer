@@ -5,13 +5,13 @@ import {
   ApiError,
   apiDeleteIdempotent,
   apiGet,
-  apiPatch,
+  apiPatchIdempotent,
   apiPostIdempotent,
 } from '../../lib/api-client';
 import { expectNoA11yViolations } from '../../test/axe';
 import { createTestQueryClient } from '../../test/utils';
 import TagsScreen from './index';
-import type { Tag } from './types';
+import type { Tag } from '../../lib/ledger-types';
 
 vi.mock('../../lib/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api-client')>();
@@ -19,7 +19,7 @@ vi.mock('../../lib/api-client', async (importOriginal) => {
     ...actual,
     apiGet: vi.fn(),
     apiPostIdempotent: vi.fn(),
-    apiPatch: vi.fn(),
+    apiPatchIdempotent: vi.fn(),
     apiDeleteIdempotent: vi.fn(),
   };
 });
@@ -68,7 +68,7 @@ async function renderLoaded() {
 beforeEach(() => {
   vi.mocked(apiGet).mockReset();
   vi.mocked(apiPostIdempotent).mockReset();
-  vi.mocked(apiPatch).mockReset();
+  vi.mocked(apiPatchIdempotent).mockReset();
   vi.mocked(apiDeleteIdempotent).mockReset();
   vi.mocked(apiGet).mockResolvedValue({ items: ALL_TAGS });
 });
@@ -234,7 +234,9 @@ describe('TagsScreen create', () => {
 
 describe('TagsScreen rename', () => {
   it('renames an unused tag with the exact payload and refreshes the list', async () => {
-    vi.mocked(apiPatch).mockResolvedValue({ ...TRAVEL, name: 'Trips' });
+    vi.mocked(apiPatchIdempotent).mockResolvedValue(
+      idempotentResult({ ...TRAVEL, name: 'Trips' }),
+    );
     const { invalidateSpy } = await renderLoaded();
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename Travel' }));
@@ -245,13 +247,9 @@ describe('TagsScreen rename', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save name' }));
 
     await waitFor(() =>
-      expect(apiPatch).toHaveBeenCalledWith(
-        `/tags/${TRAVEL.id}`,
-        { name: 'Trips' },
-        { headers: { 'Idempotency-Key': expect.stringMatching(/^[A-Za-z0-9_-]{16,128}$/) } },
-      ),
+      expect(apiPatchIdempotent).toHaveBeenCalledWith(`/tags/${TRAVEL.id}`, { name: 'Trips' }),
     );
-    const payload = vi.mocked(apiPatch).mock.calls[0]?.[1] as Record<string, unknown>;
+    const payload = vi.mocked(apiPatchIdempotent).mock.calls[0]?.[1] as Record<string, unknown>;
     expect(Object.keys(payload)).toEqual(['name']);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tags'] });
@@ -260,7 +258,7 @@ describe('TagsScreen rename', () => {
   });
 
   it('maps server validation field errors onto the tag name', async () => {
-    vi.mocked(apiPatch).mockRejectedValue(
+    vi.mocked(apiPatchIdempotent).mockRejectedValue(
       new ApiError({
         status: 422,
         code: 'VALIDATION_FAILED',
@@ -292,11 +290,11 @@ describe('TagsScreen rename', () => {
     fireEvent.click(renameUsed);
     fireEvent.click(deleteUsed);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(apiPatch).not.toHaveBeenCalled();
+    expect(apiPatchIdempotent).not.toHaveBeenCalled();
     expect(apiDeleteIdempotent).not.toHaveBeenCalled();
 
     // Stale list: the tag looks unused locally but the server refuses the rename with 409.
-    vi.mocked(apiPatch).mockRejectedValue(
+    vi.mocked(apiPatchIdempotent).mockRejectedValue(
       new ApiError({
         status: 409,
         code: 'RESOURCE_IN_USE',

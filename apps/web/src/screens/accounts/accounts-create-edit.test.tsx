@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
-  apiPatch,
+  apiPatchIdempotent,
   apiPostIdempotent,
   apiPutIdempotent,
   setCsrfToken,
@@ -29,14 +29,14 @@ import {
   sessionFixture,
   stubListApi,
 } from './accounts-test-helpers';
-import type { Account } from './types';
+import type { Account } from '../../lib/ledger-types';
 
 vi.mock('../../lib/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api-client')>();
   return {
     ...actual,
     apiGet: vi.fn(),
-    apiPatch: vi.fn(),
+    apiPatchIdempotent: vi.fn(),
     apiPostIdempotent: vi.fn(),
     apiPutIdempotent: vi.fn(),
     apiDeleteIdempotent: vi.fn(),
@@ -470,15 +470,15 @@ describe('Editing an account', () => {
     accounts = accounts.map((account) => (account.id === bankId ? updated : account));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
-    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
-    expect(apiPatch).toHaveBeenCalledWith(
+    await waitFor(() => expect(apiPatchIdempotent).toHaveBeenCalledTimes(1));
+    expect(apiPatchIdempotent).toHaveBeenCalledWith(
       `/accounts/${bankId}`,
       { name: 'Main bank', description: 'Salary account', withdrawalFee: '30.00' },
       expect.objectContaining({
-        headers: { 'Idempotency-Key': expect.stringMatching(IDEMPOTENCY_KEY_PATTERN) },
+        idempotencyKey: expect.stringMatching(IDEMPOTENCY_KEY_PATTERN),
       }),
     );
-    const patchBody = vi.mocked(apiPatch).mock.calls[0]?.[1] as Record<string, unknown>;
+    const patchBody = vi.mocked(apiPatchIdempotent).mock.calls[0]?.[1] as Record<string, unknown>;
     expect(patchBody).not.toHaveProperty('type');
     expect(patchBody).not.toHaveProperty('currency');
     expect(patchBody).not.toHaveProperty('creditLimit');
@@ -523,12 +523,12 @@ describe('Editing an account', () => {
     accounts = accounts.map((account) => (account.id === cardId ? updated : account));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
-    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1));
-    expect(apiPatch).toHaveBeenCalledWith(
+    await waitFor(() => expect(apiPatchIdempotent).toHaveBeenCalledTimes(1));
+    expect(apiPatchIdempotent).toHaveBeenCalledWith(
       `/accounts/${cardId}`,
       { name: 'Visa card', description: null, creditLimit: null, dueDay: null },
       expect.objectContaining({
-        headers: { 'Idempotency-Key': expect.stringMatching(IDEMPOTENCY_KEY_PATTERN) },
+        idempotencyKey: expect.stringMatching(IDEMPOTENCY_KEY_PATTERN),
       }),
     );
     expect(await screen.findByText('Account updated: Visa card.')).toBeInTheDocument();

@@ -30,7 +30,7 @@ import type {
   TagListDto,
   TransactionDto,
   TransactionListDto,
-} from './types';
+} from '../../lib/ledger-types';
 
 const LINK_CLASSES =
   'rounded-sm font-medium underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:focus-visible:ring-emerald-400';

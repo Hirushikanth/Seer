@@ -3,7 +3,7 @@ import { Alert, Button, Dialog, TextField } from '../../components';
 import { apiErrorRequestId, fieldErrorFor } from '../../lib/api-client';
 import { tagErrorText } from './tag-error';
 import { normalizeTagName } from './tag-name';
-import type { Tag } from './types';
+import type { Tag } from '../../lib/ledger-types';
 
 export interface TagFormValues {
   readonly name: string;

@@ -1,7 +1,9 @@
 // Pure helpers for the category hierarchy: active tree building, parent-option filtering
 // (same-kind + cycle prevention) and display paths. No React or network access.
 import type { SelectOption } from '../../components';
-import type { Category, CategoryKind } from './types';
+import type { Category, CategoryKind } from '../../lib/ledger-types';
+
+export const CATEGORY_KINDS: readonly CategoryKind[] = ['EXPENSE', 'INCOME'];
 
 export interface CategoryTreeNode {
   readonly category: Category;

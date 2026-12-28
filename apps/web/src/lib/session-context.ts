@@ -15,6 +15,11 @@ export interface SessionContextValue {
   readonly error: unknown;
   /** Call after a successful sign-up/sign-in response (sets the CSRF token and user). */
   readonly establishSession: (result: { user: User; csrfToken: string }) => void;
+  /**
+   * Replace only the signed-in user (e.g. after PATCH /settings returns the updated User).
+   * Leaves the CSRF token, pending device reset, expiry and query cache untouched.
+   */
+  readonly updateUser: (user: User) => void;
   /** Revoke the session on the server, clear local state/cache and route to sign-in. */
   readonly signOut: () => Promise<void>;
   /** Re-run GET /session (e.g. after reauthentication rotates the CSRF token). */

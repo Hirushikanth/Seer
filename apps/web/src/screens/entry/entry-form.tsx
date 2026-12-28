@@ -32,27 +32,29 @@ import { apiGet, apiPostIdempotent, apiPutIdempotent, isApiError } from '../../l
 import { formatDate, formatMoney, todayIsoDate } from '../../lib/format';
 import { decimalPlacesFor, useCurrencies } from '../../lib/meta';
 import { useSession } from '../../lib/session-context';
+import type {
+  AccountDto,
+  AccountList,
+  CategoryDto,
+  CategoryList,
+  CorrectionResultDto,
+  DraftDto,
+  EntryInput,
+  EntryType,
+  RefundMode,
+  TagDto,
+  TagList,
+  TransactionDto,
+  TransactionListDto,
+} from '../../lib/ledger-types';
+import { compareDecimals, deriveRate, isDecimalString, subtractDecimals, sumDecimals } from './decimal';
 import {
   ENTRY_TYPE_LABELS,
   MAX_TAGS_PER_ENTRY,
   NOTES_MAX_LENGTH,
   PAYEE_MAX_LENGTH,
   WARNING_MESSAGES,
-  type AccountDto,
-  type AccountList,
-  type CategoryDto,
-  type CategoryList,
-  type CorrectionResultDto,
-  type DraftDto,
-  type EntryInput,
-  type EntryType,
-  type RefundMode,
-  type TagDto,
-  type TagList,
-  type TransactionDto,
-  type TransactionListDto,
-} from './api-types';
-import { compareDecimals, deriveRate, isDecimalString, subtractDecimals, sumDecimals } from './decimal';
+} from './entry-constants';
 import { presentError } from './error-copy';
 import {
   createCategoryLine,

@@ -6,7 +6,7 @@ import { formatDate } from '../../lib/format';
 import type { DateFormat } from '../../lib/types';
 import { validateDateString } from '../../lib/validation';
 import { validateMoneyString } from '../../lib/money';
-import type { TransactionDto, TxnType } from './types';
+import type { TransactionDto, TxnType } from '../../lib/ledger-types';
 
 export type HistoryFilterField =
   | 'from'

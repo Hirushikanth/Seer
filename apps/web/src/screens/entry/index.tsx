@@ -8,12 +8,8 @@ import { Link } from '../../components/Router';
 import { ErrorState, LoadingState } from '../../components/States';
 import { apiGet } from '../../lib/api-client';
 import { useLocation } from '../../lib/router';
-import {
-  isEntryType,
-  type EntryType,
-  type RefundMode,
-  type TransactionDto,
-} from './api-types';
+import type { EntryType, RefundMode, TransactionDto } from '../../lib/ledger-types';
+import { isEntryType } from './entry-constants';
 import { EntryForm } from './entry-form';
 import { prefillFromTransaction } from './form-values';
 

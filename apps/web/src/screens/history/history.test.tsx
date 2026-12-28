@@ -10,7 +10,7 @@ import type {
   TagDto,
   TransactionDto,
   TransactionListDto,
-} from './types';
+} from '../../lib/ledger-types';
 
 const mocks = vi.hoisted(() => ({
   useCurrencies: vi.fn(),
@@ -52,6 +52,7 @@ vi.mock('../../lib/session-context', () => ({
     expiresAt: null,
     error: null,
     establishSession: vi.fn(),
+    updateUser: vi.fn(),
     signOut: vi.fn(),
     refresh: vi.fn(),
   }),
@@ -78,8 +79,32 @@ const TX_CORRECTION = 'f0000000-0000-4000-8000-000000000005';
 const CORRECTION_ID = '20000000-0000-4000-8000-000000000001';
 
 const ACCOUNTS: readonly AccountDto[] = [
-  { id: ACC_CASH, name: 'Cash', type: 'CASH', currency: 'LKR', status: 'ACTIVE' },
-  { id: ACC_USD, name: 'Bank USD', type: 'BANK', currency: 'USD', status: 'ACTIVE' },
+  {
+    id: ACC_CASH,
+    name: 'Cash',
+    type: 'CASH',
+    currency: 'LKR',
+    status: 'ACTIVE',
+    description: null,
+    balance: '0.00',
+    reportingValue: null,
+    withdrawalFee: null,
+    card: null,
+    warnings: [],
+  },
+  {
+    id: ACC_USD,
+    name: 'Bank USD',
+    type: 'BANK',
+    currency: 'USD',
+    status: 'ACTIVE',
+    description: null,
+    balance: '0.00',
+    reportingValue: null,
+    withdrawalFee: null,
+    card: null,
+    warnings: [],
+  },
 ];
 
 const CATEGORIES: readonly CategoryDto[] = [
@@ -89,6 +114,7 @@ const CATEGORIES: readonly CategoryDto[] = [
     kind: 'EXPENSE',
     parentId: null,
     archivedAt: null,
+    systemKey: null,
     builtIn: false,
   },
   {
@@ -97,6 +123,7 @@ const CATEGORIES: readonly CategoryDto[] = [
     kind: 'EXPENSE',
     parentId: CAT_FOOD,
     archivedAt: null,
+    systemKey: null,
     builtIn: false,
   },
   {
@@ -105,6 +132,7 @@ const CATEGORIES: readonly CategoryDto[] = [
     kind: 'INCOME',
     parentId: null,
     archivedAt: null,
+    systemKey: null,
     builtIn: false,
   },
 ];

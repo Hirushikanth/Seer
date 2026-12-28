@@ -18,7 +18,7 @@ import { OPENING_BALANCE_MIN_DATE, isNegativeMoney, isZeroMoney } from './accoun
 import { buildOpeningBalanceBody } from './account-payloads';
 import { MutationErrorAlert } from './MutationErrorAlert';
 import type { CurrenciesQuery } from './queries';
-import type { Account } from './types';
+import type { Account } from '../../lib/ledger-types';
 
 export interface OpeningBalanceDialogProps {
   readonly account: Account;

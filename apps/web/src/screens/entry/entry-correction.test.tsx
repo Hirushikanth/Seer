@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, apiDeleteIdempotent, apiGet, apiPostIdempotent, apiPutIdempotent } from '../../lib/api-client';
 import { expectNoA11yViolations } from '../../test/axe';
 import EntryScreen from './index';
-import type { CorrectionResultDto, TransactionDto } from './api-types';
+import type { CorrectionResultDto, TransactionDto } from '../../lib/ledger-types';
 import {
   ACC_BANK_LKR,
   ACC_CASH_LKR,

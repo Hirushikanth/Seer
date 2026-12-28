@@ -32,10 +32,26 @@ function Probe() {
     <div>
       <span data-testid="status">{session.status}</span>
       <span data-testid="user">{session.user?.username ?? 'none'}</span>
+      <span data-testid="currency">{session.user?.reportingCurrency ?? 'none'}</span>
+      <span data-testid="theme">{session.user?.preferences.theme ?? 'none'}</span>
       <span data-testid="csrf">{session.csrfToken ?? 'none'}</span>
       <span data-testid="reset">{session.pendingDeviceReset?.status ?? 'none'}</span>
+      <span data-testid="expires">{session.expiresAt ?? 'none'}</span>
       <button type="button" onClick={() => void apiGet('/accounts').catch(() => undefined)}>
         Call accounts
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          session.updateUser({
+            ...user,
+            reportingCurrency: 'USD',
+            timeZone: 'UTC',
+            preferences: { ...user.preferences, theme: 'dark', dateFormat: 'YYYY-MM-DD' },
+          })
+        }
+      >
+        Update user
       </button>
       <button type="button" onClick={() => void session.signOut()}>
         Sign out
@@ -97,6 +113,36 @@ describe('SessionProvider', () => {
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(String(url)).toBe('/api/v1/session');
     expect(init?.credentials).toBe('same-origin');
+  });
+
+  it('updateUser replaces only the user and leaves csrf, device reset and expiry untouched', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        user,
+        csrfToken: 'csrf-keep',
+        reauthenticatedUntil: '2026-12-20T00:00:00.000Z',
+        expiresAt: '2026-12-31T00:00:00.000Z',
+        pendingDeviceReset: {
+          status: 'PENDING',
+          requestedAt: '2026-12-01T00:00:00.000Z',
+          effectiveAt: '2026-12-03T00:00:00.000Z',
+          expiresAt: '2026-12-10T00:00:00.000Z',
+        },
+      }),
+    );
+    renderSession();
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('authenticated'));
+    expect(screen.getByTestId('currency')).toHaveTextContent('LKR');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update user' }));
+    expect(screen.getByTestId('status')).toHaveTextContent('authenticated');
+    expect(screen.getByTestId('currency')).toHaveTextContent('USD');
+    expect(screen.getByTestId('theme')).toHaveTextContent('dark');
+    expect(screen.getByTestId('csrf')).toHaveTextContent('csrf-keep');
+    expect(screen.getByTestId('reset')).toHaveTextContent('PENDING');
+    expect(screen.getByTestId('expires')).toHaveTextContent('2026-12-31T00:00:00.000Z');
+    expect(getCsrfToken()).toBe('csrf-keep');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('treats 401 as unauthenticated', async () => {

@@ -6,6 +6,7 @@ import {
   apiErrorMessage,
   apiGet,
   apiPatch,
+  apiPatchIdempotent,
   apiPost,
   apiPostIdempotent,
   apiPut,
@@ -144,6 +145,7 @@ describe('api client error envelopes', () => {
     expect(fieldErrorFor(error, 'amount')).toBe('LKR allows 2 decimal places.');
     expect(error.retryAfterSeconds).toBeNull();
     expect(error.replayed).toBe(false);
+    expect(error.idempotencyKey).toBeNull();
   });
 
   it('captures Retry-After on 429 and builds retry text', async () => {
@@ -318,6 +320,38 @@ describe('idempotency helpers', () => {
     expect(init.body).toBeUndefined();
   });
 
+  it('sends an Idempotency-Key on idempotent PATCH with CSRF and reports replay flags', async () => {
+    setCsrfToken('csrf');
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        { id: 'tag-1', name: 'Trips' },
+        { status: 200, headers: { 'Idempotency-Replayed': 'true' } },
+      ),
+    );
+    const result = await apiPatchIdempotent<{ id: string; name: string }>(
+      '/tags/tag-1',
+      { name: 'Trips' },
+    );
+    expect(result.data).toEqual({ id: 'tag-1', name: 'Trips' });
+    expect(result.replayed).toBe(true);
+    expect(result.idempotencyKey).toMatch(IDEMPOTENCY_KEY_PATTERN);
+    const { init, headers } = requestAt();
+    expect(init.method).toBe('PATCH');
+    expect(headers.get('Idempotency-Key')).toBe(result.idempotencyKey);
+    expect(headers.get('X-CSRF-Token')).toBe('csrf');
+    expect(headers.get('Content-Type')).toBe('application/json');
+    expect(JSON.parse(String(init.body))).toEqual({ name: 'Trips' });
+  });
+
+  it('reuses an explicitly supplied key for idempotent PATCH without replay', async () => {
+    const key = 'patch-retry-key-0123456789';
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+    const result = await apiPatchIdempotent('/categories/1', { name: 'Food' }, { idempotencyKey: key });
+    expect(result.idempotencyKey).toBe(key);
+    expect(result.replayed).toBe(false);
+    expect(requestAt().headers.get('Idempotency-Key')).toBe(key);
+  });
+
   it('exposes replay flags on errors too', async () => {
     fetchMock.mockResolvedValueOnce(
       errorResponse(
@@ -329,6 +363,70 @@ describe('idempotency helpers', () => {
     const error = (await apiPostIdempotent('/transactions/1/reverse').catch((e: unknown) => e)) as ApiError;
     expect(error.code).toBe('ALREADY_REVERSED');
     expect(error.replayed).toBe(true);
+    expect(error.idempotencyKey).toBe(requestAt().headers.get('Idempotency-Key'));
+  });
+
+  it('attaches the generated or supplied key to ApiError on failure for every idempotent helper', async () => {
+    const conflict = errorResponse(409, {
+      error: { code: 'ALREADY_REVERSED', message: 'Already reversed.', requestId: 'r10' },
+    });
+
+    fetchMock.mockResolvedValueOnce(conflict);
+    const postError = (await apiPostIdempotent('/transactions/1/reverse').catch(
+      (e: unknown) => e,
+    )) as ApiError;
+    expect(postError).toBeInstanceOf(ApiError);
+    expect(postError.idempotencyKey).toMatch(IDEMPOTENCY_KEY_PATTERN);
+    expect(postError.idempotencyKey).toBe(requestAt(0).headers.get('Idempotency-Key'));
+
+    const supplied = 'caller-supplied-key-0123456789';
+    fetchMock.mockResolvedValueOnce(
+      errorResponse(503, { error: { code: 'SERVICE_UNAVAILABLE', message: 'Try again.', requestId: 'r11' } }),
+    );
+    const putError = (await apiPutIdempotent(
+      '/accounts/1/opening-balance',
+      { openingBalance: null },
+      { idempotencyKey: supplied },
+    ).catch((e: unknown) => e)) as ApiError;
+    expect(putError.idempotencyKey).toBe(supplied);
+
+    fetchMock.mockResolvedValueOnce(
+      errorResponse(
+        422,
+        { error: { code: 'VALIDATION_FAILED', message: 'Check fields.', requestId: 'r12' } },
+        { 'Idempotency-Replayed': 'true' },
+      ),
+    );
+    const patchError = (await apiPatchIdempotent('/tags/1', { name: '' }).catch(
+      (e: unknown) => e,
+    )) as ApiError;
+    expect(patchError).toBeInstanceOf(ApiError);
+    expect(patchError.idempotencyKey).toMatch(IDEMPOTENCY_KEY_PATTERN);
+    expect(patchError.idempotencyKey).toBe(requestAt(2).headers.get('Idempotency-Key'));
+    expect(patchError.replayed).toBe(true);
+    expect(patchError.status).toBe(422);
+
+    fetchMock.mockResolvedValueOnce(
+      errorResponse(404, { error: { code: 'NOT_FOUND', message: 'Not found.', requestId: 'r13' } }),
+    );
+    const deleteError = (await apiDeleteIdempotent('/tags/1').catch((e: unknown) => e)) as ApiError;
+    expect(deleteError.idempotencyKey).toMatch(IDEMPOTENCY_KEY_PATTERN);
+    expect(deleteError.idempotencyKey).toBe(requestAt(3).headers.get('Idempotency-Key'));
+
+    // Network failures are typed ApiErrors too, and still carry the key for a safe retry.
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const networkError = (await apiPostIdempotent('/transaction-drafts/1/post').catch(
+      (e: unknown) => e,
+    )) as ApiError;
+    expect(networkError.code).toBe('NETWORK_ERROR');
+    expect(networkError.idempotencyKey).toMatch(IDEMPOTENCY_KEY_PATTERN);
+
+    // Plain helpers never claim an idempotency key.
+    fetchMock.mockResolvedValueOnce(
+      errorResponse(404, { error: { code: 'NOT_FOUND', message: 'Not found.', requestId: 'r14' } }),
+    );
+    const plainError = (await apiGet('/accounts/missing').catch((e: unknown) => e)) as ApiError;
+    expect(plainError.idempotencyKey).toBeNull();
   });
 
   it('does not send Idempotency-Key on plain helpers', async () => {

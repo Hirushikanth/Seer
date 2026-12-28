@@ -1,7 +1,7 @@
 import { Alert } from '../../components';
 import type { CurrencyItem, NumberFormat } from '../../lib/types';
 import { warningCopy } from './account-display';
-import type { Account } from './types';
+import type { Account } from '../../lib/ledger-types';
 
 export interface AccountWarningsProps {
   readonly account: Account;

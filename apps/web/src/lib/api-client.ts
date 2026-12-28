@@ -48,6 +48,11 @@ export interface ApiErrorInit {
   readonly requestId?: string | null;
   readonly retryAfterSeconds?: number | null;
   readonly replayed?: boolean;
+  /**
+   * Idempotency-Key sent with an idempotent helper request. Present on failures too so a
+   * caller can retry the SAME submission with the SAME key.
+   */
+  readonly idempotencyKey?: string | null;
 }
 
 export class ApiError extends Error {
@@ -57,6 +62,7 @@ export class ApiError extends Error {
   readonly requestId: string | null;
   readonly retryAfterSeconds: number | null;
   readonly replayed: boolean;
+  readonly idempotencyKey: string | null;
 
   constructor(init: ApiErrorInit) {
     super(init.message);
@@ -67,6 +73,7 @@ export class ApiError extends Error {
     this.requestId = init.requestId ?? null;
     this.retryAfterSeconds = init.retryAfterSeconds ?? null;
     this.replayed = init.replayed ?? false;
+    this.idempotencyKey = init.idempotencyKey ?? null;
   }
 
   /** First message for a field path from the validation envelope, or null. */
@@ -358,8 +365,24 @@ export async function apiDelete<T = void>(
   return data;
 }
 
+function withIdempotencyKey(error: unknown, key: string): unknown {
+  if (error instanceof ApiError && error.idempotencyKey === null) {
+    return new ApiError({
+      status: error.status,
+      code: error.code,
+      message: error.message,
+      fields: error.fields,
+      requestId: error.requestId,
+      retryAfterSeconds: error.retryAfterSeconds,
+      replayed: error.replayed,
+      idempotencyKey: key,
+    });
+  }
+  return error;
+}
+
 async function sendIdempotent<T>(
-  method: 'POST' | 'PUT' | 'DELETE',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body: unknown,
   options: IdempotentRequestOptions = {},
@@ -370,11 +393,19 @@ async function sendIdempotent<T>(
     ...requestOptions.headers,
     'Idempotency-Key': key,
   };
-  const { data, response } = await send<T>(method, path, {
-    ...requestOptions,
-    headers,
-    ...(body === undefined ? {} : { body }),
-  });
+  let response: Response;
+  let data: T;
+  try {
+    const result = await send<T>(method, path, {
+      ...requestOptions,
+      headers,
+      ...(body === undefined ? {} : { body }),
+    });
+    response = result.response;
+    data = result.data;
+  } catch (error) {
+    throw withIdempotencyKey(error, key);
+  }
   return { data, idempotencyKey: key, replayed: response.headers.get('Idempotency-Replayed') === 'true' };
 }
 
@@ -393,6 +424,14 @@ export function apiPutIdempotent<T>(
   options?: IdempotentRequestOptions,
 ): Promise<IdempotentResult<T>> {
   return sendIdempotent<T>('PUT', path, body, options);
+}
+
+export function apiPatchIdempotent<T>(
+  path: string,
+  body?: unknown,
+  options?: IdempotentRequestOptions,
+): Promise<IdempotentResult<T>> {
+  return sendIdempotent<T>('PATCH', path, body, options);
 }
 
 export function apiDeleteIdempotent<T = void>(

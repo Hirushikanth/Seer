@@ -7,7 +7,7 @@ import { vi } from 'vitest';
 import {
   apiDeleteIdempotent,
   apiGet,
-  apiPatch,
+  apiPatchIdempotent,
   apiPostIdempotent,
   apiPutIdempotent,
   type RequestOptions,
@@ -17,7 +17,7 @@ import { createTestQueryClient } from '../../test/utils';
 import type { CurrencyItem, CurrencyList, SessionView, User } from '../../lib/types';
 import { AccountsTestGate } from './AccountsTestGate';
 import AccountsScreen from './index';
-import type { Account, AccountList } from './types';
+import type { Account, AccountList } from '../../lib/ledger-types';
 
 export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 
@@ -151,7 +151,7 @@ export function stubListApi(getAccounts: () => AccountList | Promise<AccountList
 
 export function resetAccountApiMocks(): void {
   vi.mocked(apiGet).mockReset();
-  vi.mocked(apiPatch).mockReset();
+  vi.mocked(apiPatchIdempotent).mockReset();
   vi.mocked(apiPostIdempotent).mockReset();
   vi.mocked(apiPutIdempotent).mockReset();
   vi.mocked(apiDeleteIdempotent).mockReset();
@@ -182,13 +182,17 @@ export function mockPutIdempotentRejected(error: unknown): void {
 }
 
 export function mockPatchResolved(account: Account): void {
-  vi.mocked(apiPatch).mockImplementation((() =>
-    Promise.resolve(account)) as unknown as typeof apiPatch);
+  vi.mocked(apiPatchIdempotent).mockImplementation((() =>
+    Promise.resolve({
+      data: account,
+      idempotencyKey: 'mock-key',
+      replayed: false,
+    })) as unknown as typeof apiPatchIdempotent);
 }
 
 export function mockPatchRejected(error: unknown): void {
-  vi.mocked(apiPatch).mockImplementation((() =>
-    Promise.reject(error)) as unknown as typeof apiPatch);
+  vi.mocked(apiPatchIdempotent).mockImplementation((() =>
+    Promise.reject(error)) as unknown as typeof apiPatchIdempotent);
 }
 
 export function mockDeleteIdempotentResolved(): void {

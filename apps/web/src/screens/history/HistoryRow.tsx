@@ -9,7 +9,7 @@ import {
   formatPostedDate,
   shortId,
 } from './history-query';
-import type { AccountDto, CategoryDto, TagDto, TransactionDto, TxnType } from './types';
+import type { AccountDto, CategoryDto, TagDto, TransactionDto, TxnType } from '../../lib/ledger-types';
 
 const LINK_CLASSES =
   'rounded-sm font-medium text-emerald-700 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:text-emerald-400 dark:focus-visible:ring-emerald-400';
@@ -93,8 +93,7 @@ export function HistoryRow({
         </div>
         <ul aria-label="Amounts" className="space-y-0.5 text-sm font-medium sm:text-right">
           {postings.map((posting, index) => {
-            const decimalPlaces =
-              posting.currency === '' ? null : decimalPlacesFor(posting.currency);
+            const decimalPlaces = decimalPlacesFor(posting.currency);
             const formatted = formatMoney(posting.amount, numberFormat, {
               currency: posting.currency,
               ...(decimalPlaces === null ? {} : { decimalPlaces }),

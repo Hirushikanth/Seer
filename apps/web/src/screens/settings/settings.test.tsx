@@ -5,7 +5,7 @@ import type { User } from '../../lib/types';
 import { expectNoA11yViolations } from '../../test/axe';
 import { renderWithQuery } from '../../test/utils';
 import SettingsScreen from './index';
-import type { AccountOptionDto } from './types';
+import type { AccountOptionDto } from '../../lib/ledger-types';
 
 const mocks = vi.hoisted(() => ({
   useCurrencies: vi.fn(),
@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
     } as User,
     csrfToken: 'csrf-1' as string | null,
     establishSession: vi.fn(),
+    updateUser: vi.fn(),
     refresh: vi.fn(),
   },
 }));
@@ -50,6 +51,7 @@ vi.mock('../../lib/session-context', () => ({
     expiresAt: null,
     error: null,
     establishSession: mocks.session.establishSession,
+    updateUser: mocks.session.updateUser,
     signOut: vi.fn(),
     refresh: mocks.session.refresh,
   }),
@@ -147,6 +149,7 @@ beforeEach(() => {
   mocks.session.csrfToken = 'csrf-1';
   mocks.session.user = makeUser();
   mocks.session.establishSession.mockReset();
+  mocks.session.updateUser.mockReset();
   mocks.session.refresh.mockReset();
   mocks.session.refresh.mockResolvedValue(undefined);
   delete document.documentElement.dataset.theme;
@@ -240,12 +243,8 @@ describe('SettingsScreen — PATCH payload semantics', () => {
     });
     expect(leaves.every((leaf) => typeof leaf !== 'number')).toBe(true);
 
-    await waitFor(() =>
-      expect(mocks.session.establishSession).toHaveBeenCalledWith({
-        user: updated,
-        csrfToken: 'csrf-1',
-      }),
-    );
+    await waitFor(() => expect(mocks.session.updateUser).toHaveBeenCalledWith(updated));
+    expect(mocks.session.establishSession).not.toHaveBeenCalled();
     expect(mocks.session.refresh).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('Settings saved')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
@@ -468,7 +467,7 @@ describe('SettingsScreen — theme and suspended profile', () => {
 
     fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'dark' } });
     expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(mocks.session.establishSession).not.toHaveBeenCalled();
+    expect(mocks.session.updateUser).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'light' } });
     expect(document.documentElement.dataset.theme).toBe('light');
@@ -476,12 +475,8 @@ describe('SettingsScreen — theme and suspended profile', () => {
     expect(document.documentElement.dataset.theme).toBe('dark');
 
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
-    await waitFor(() =>
-      expect(mocks.session.establishSession).toHaveBeenCalledWith({
-        user: updated,
-        csrfToken: 'csrf-1',
-      }),
-    );
+    await waitFor(() => expect(mocks.session.updateUser).toHaveBeenCalledWith(updated));
+    expect(mocks.session.establishSession).not.toHaveBeenCalled();
     expect(document.documentElement.dataset.theme).toBe('dark');
   });
 

@@ -22,10 +22,11 @@ import {
 import { CategoryConfirmDialog } from './CategoryConfirmDialog';
 import { CategoryFormDialog, type CategoryFormValues } from './CategoryFormDialog';
 import {
+  CATEGORY_KINDS,
   buildActiveTree,
   type CategoryTreeNode,
 } from './category-tree';
-import { CATEGORY_KINDS, type Category, type CategoryKind } from './types';
+import type { Category, CategoryKind } from '../../lib/ledger-types';
 
 type CategoryDialog =
   | { readonly mode: 'create' }

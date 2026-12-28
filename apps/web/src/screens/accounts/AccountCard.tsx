@@ -3,7 +3,7 @@ import type { CurrencyItem, DateFormat, NumberFormat } from '../../lib/types';
 import { AccountFacts } from './AccountFacts';
 import { AccountWarnings } from './AccountWarnings';
 import { ACCOUNT_TYPE_LABELS } from './account-display';
-import type { Account } from './types';
+import type { Account } from '../../lib/ledger-types';
 
 export interface AccountCardProps {
   readonly account: Account;

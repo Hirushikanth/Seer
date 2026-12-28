@@ -4,16 +4,15 @@ import { useQuery } from '@tanstack/react-query';
 import {
   apiDeleteIdempotent,
   apiGet,
-  apiPatch,
+  apiPatchIdempotent,
   apiPostIdempotent,
-  newIdempotencyKey,
 } from '../../lib/api-client';
 import type {
   Category,
   CategoryCreateInput,
   CategoryList,
   CategoryUpdateInput,
-} from './types';
+} from '../../lib/ledger-types';
 
 export const CATEGORIES_QUERY_KEY = ['categories'] as const;
 
@@ -39,15 +38,14 @@ export async function createCategory(input: CategoryCreateInput): Promise<Catego
   return result.data;
 }
 
-// The shared client exposes apiPatch but not an apiPatchIdempotent helper yet. PATCH
-// /categories/{id} is starred, so the key is sent explicitly through apiPatch's public
-// header option (no shared-file edit needed).
-export function updateCategory(id: string, input: CategoryUpdateInput): Promise<Category> {
-  return apiPatch<Category>(
+// PATCH /categories/{id} is starred; the shared helper generates a fresh key per call and
+// sends the Idempotency-Key header.
+export async function updateCategory(id: string, input: CategoryUpdateInput): Promise<Category> {
+  const result = await apiPatchIdempotent<Category>(
     `/categories/${encodeURIComponent(id)}`,
     { name: input.name, kind: input.kind, parentId: input.parentId },
-    { headers: { 'Idempotency-Key': newIdempotencyKey() } },
   );
+  return result.data;
 }
 
 export async function archiveCategory(id: string): Promise<Category> {

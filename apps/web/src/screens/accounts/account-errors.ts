@@ -32,7 +32,9 @@ export function accountErrorText(error: unknown, context: AccountErrorContext): 
           ? 'This account is still in use and cannot be deleted.'
           : 'This account is still in use.';
       case 'ACCOUNT_ARCHIVED':
-        return 'This account is archived. Unarchive it before changing its opening balance.';
+        return context === 'openingBalance' || context === 'removeOpeningBalance'
+          ? 'This account is archived. Unarchive it before changing its opening balance.'
+          : 'This account is archived. Unarchive it before making changes.';
       case 'NOT_FOUND':
         return 'This account no longer exists. Refresh the accounts list and try again.';
       default:

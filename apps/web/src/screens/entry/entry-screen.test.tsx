@@ -11,7 +11,7 @@ import { todayIsoDate } from '../../lib/format';
 import type { User } from '../../lib/types';
 import { expectNoA11yViolations } from '../../test/axe';
 import EntryScreen from './index';
-import type { DraftDto, TransactionDto } from './api-types';
+import type { DraftDto, TransactionDto } from '../../lib/ledger-types';
 import {
   ACC_BANK_LKR,
   ACC_CASH_JPY,

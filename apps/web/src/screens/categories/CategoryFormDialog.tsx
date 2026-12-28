@@ -3,7 +3,7 @@ import { Alert, Button, Dialog, Select, TextField } from '../../components';
 import { apiErrorRequestId, fieldErrorFor } from '../../lib/api-client';
 import { categoryErrorText } from './category-error';
 import { parentOptionsFor } from './category-tree';
-import type { Category, CategoryKind } from './types';
+import type { Category, CategoryKind } from '../../lib/ledger-types';
 
 export interface CategoryFormValues {
   readonly name: string;

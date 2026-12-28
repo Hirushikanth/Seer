@@ -17,14 +17,14 @@ import {
   stubListApi,
   currencyListFixture,
 } from './accounts-test-helpers';
-import type { Account, AccountList } from './types';
+import type { Account, AccountList } from '../../lib/ledger-types';
 
 vi.mock('../../lib/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api-client')>();
   return {
     ...actual,
     apiGet: vi.fn(),
-    apiPatch: vi.fn(),
+    apiPatchIdempotent: vi.fn(),
     apiPostIdempotent: vi.fn(),
     apiPutIdempotent: vi.fn(),
     apiDeleteIdempotent: vi.fn(),
@@ -61,9 +61,10 @@ describe('Accounts list', () => {
     const cashCard = screen.getByRole('article', { name: 'Cash wallet' });
     expect(within(cashCard).getByText('Cash · LKR')).toBeInTheDocument();
     expect(within(cashCard).getByText('Everyday cash')).toBeInTheDocument();
-    expect(within(cashCard).getAllByText('LKR 125,000.50')).toHaveLength(2);
+    // Same-currency reporting value duplicates the balance, so it is hidden.
+    expect(within(cashCard).getAllByText('LKR 125,000.50')).toHaveLength(1);
     expect(within(cashCard).getByText('Current balance')).toBeInTheDocument();
-    expect(within(cashCard).getByText('Reporting value')).toBeInTheDocument();
+    expect(within(cashCard).queryByText('Reporting value')).not.toBeInTheDocument();
     expect(within(cashCard).getByText('Active')).toBeInTheDocument();
 
     // Bank: USD balance, LKR reporting value, withdrawal fee and negative-balance warning.
@@ -71,6 +72,7 @@ describe('Accounts list', () => {
     expect(within(bankCard).getByText('Bank · USD')).toBeInTheDocument();
     expect(within(bankCard).getByText('USD -250.00')).toBeInTheDocument();
     expect(within(bankCard).getByText('LKR 75,000.00')).toBeInTheDocument();
+    expect(within(bankCard).getByText('Reporting value')).toBeInTheDocument();
     expect(within(bankCard).getByText('Withdrawal fee')).toBeInTheDocument();
     expect(within(bankCard).getByText('USD 25.00')).toBeInTheDocument();
     const negativeAlert = within(bankCard).getByRole('alert');

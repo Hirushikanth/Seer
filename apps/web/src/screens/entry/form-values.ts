@@ -2,18 +2,17 @@
 // screens. Everything here is string-only (no Number/parseFloat on money) and deterministic so
 // payload exactness can be unit-tested without rendering.
 import { formatDate, formatMoney, todayIsoDate } from '../../lib/format';
+import type {
+  CategoryLineInput,
+  DraftDto,
+  DraftInput,
+  EntryInput,
+  EntryType,
+  RefundMode,
+  TransactionDto,
+} from '../../lib/ledger-types';
 import type { DateFormat, NumberFormat } from '../../lib/types';
-import {
-  ENTRY_TYPE_LABELS,
-  type CategoryLineInput,
-  type DraftDto,
-  type DraftInput,
-  type EntryInput,
-  type EntryType,
-  type RefundMode,
-  type TransactionDto,
-  isEntryType,
-} from './api-types';
+import { ENTRY_TYPE_LABELS, isEntryType } from './entry-constants';
 import { absDecimal, subtractDecimals, sumDecimals } from './decimal';
 
 export interface CategoryLineValue {

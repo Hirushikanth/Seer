@@ -10,6 +10,7 @@ import { RatesModule } from './ledger/rates/rates.module.js';
 import { TagsModule } from './ledger/tags/tags.module.js';
 import { TransactionsModule } from './ledger/transactions/transactions.module.js';
 import { MetaModule } from './meta/meta.module.js';
+import { SettingsModule } from './settings/settings.module.js';
 import { UsageLimitsModule } from './usagelimits/usage-limits.module.js';
 
 @Module({
@@ -25,6 +26,7 @@ import { UsageLimitsModule } from './usagelimits/usage-limits.module.js';
     RatesModule,
     TransactionsModule,
     DraftsModule,
+    SettingsModule,
   ],
   controllers: [HealthController],
 })

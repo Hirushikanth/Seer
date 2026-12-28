@@ -46,7 +46,7 @@ jobs:
         run: npm test
 
   schema-suite:
-    name: Schema suite 187 assertions - fresh PostgreSQL 16
+    name: Schema suite 190 assertions - fresh PostgreSQL 16
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -74,14 +74,14 @@ jobs:
       - name: Install schema harness dependencies
         working-directory: schema
         run: npm ci --no-audit --no-fund
-      - name: Load schema/seer-v0.2.sql and run 187 assertions on PostgreSQL 16
+      - name: Load schema/seer-v0.2.sql and run 190 assertions on PostgreSQL 16
         working-directory: schema
         env:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/seer_schema
         run: |
           set -euo pipefail
           npm run test:pg | tee pg16-schema-suite.log
-          grep -q '^RESULT passed=187 failed=0$' pg16-schema-suite.log
+          grep -q '^RESULT passed=190 failed=0$' pg16-schema-suite.log
 
   concurrency-suite:
     name: Concurrency suite 16 checks - fresh PostgreSQL 16
@@ -245,6 +245,52 @@ jobs:
           OWNER_DATABASE_URL="$SEER_TEST_DB_OWNER_URL" npm run db:provision-roles
       - name: Run API integration tests against the service PostgreSQL 16 database
         run: npm run test:integration --workspace @seer/api
+
+  worker-integration:
+    name: Worker integration tests - fresh PostgreSQL 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      # Fresh cluster per job: the five runtime role names created by migration 4 are cluster-wide.
+      postgres:
+        image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084 # postgres:16 (16.16)
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: seer_worker_integration
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d seer_worker_integration"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # External-database mode: the harness migrates and provisions against this service database.
+      SEER_TEST_DB_OWNER_URL: postgres://postgres:postgres@127.0.0.1:5432/seer_worker_integration
+      # Disposable passwords for this CI database only; never shared with any real environment.
+      SEER_APP_USER_PASSWORD: ci-disposable-app-user-password
+      SEER_APP_AUTH_PASSWORD: ci-disposable-app-auth-password
+      SEER_LIFECYCLE_WORKER_PASSWORD: ci-disposable-lifecycle-worker-password
+      SEER_ERASER_PASSWORD: ci-disposable-eraser-password
+      SEER_AUDIT_MAINTENANCE_PASSWORD: ci-disposable-audit-maintenance-password
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # actions/setup-node v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install workspace dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Apply migrations and provision runtime login roles (external-DB mode)
+        run: |
+          set -euo pipefail
+          DATABASE_URL="$SEER_TEST_DB_OWNER_URL" npm run db:migrate
+          OWNER_DATABASE_URL="$SEER_TEST_DB_OWNER_URL" npm run db:provision-roles
+      - name: Run worker integration tests against the service PostgreSQL 16 database
+        run: npm run test:integration --workspace @seer/worker
 
   scans:
     name: Scans - dependencies, secrets, Semgrep

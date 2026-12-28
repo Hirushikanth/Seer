@@ -1,6 +1,6 @@
 # Seer — M1 Status and Evidence Register
 
-**Date:** 28 December 2026 · **Baseline:** V0.2 · **Status:** M1 engineering complete; all evidence below is **local** (actual runs on this machine); the CI run on `origin/main` is pending the push gate. M1 sign-off requires that CI run green on PostgreSQL 16 — until then M1 is **not signed off**, mirroring how M0 was recorded.
+**Date:** 28 December 2026 · **Baseline:** V0.2 · **Status:** **M1 complete and signed off** — engineering evidence is local (actual runs on this machine) and **automated**: CI run `52323967449` on `origin/main` at `5dc9fe8` passed all six jobs, including the first real run of the `api-integration` job, with every fact verified from the run logs. Deferrals in §5 remain visible and do not gate sign-off.
 
 This record maps each M1 item in `docs/planning/06-Implementation-Plan.md` to its state and evidence. M1 was built by parallel agent lanes (platform prep → crypto library ∥ platform kernel → identity endpoints → independent verification → fix), each lane committed separately on `main` with SSH-signed, unattributed commits. An independent verification pass audited every checklist row against the code and test bodies, found one blocking defect (fixed and re-verified), and ruled on all grey-zone decisions; those rulings are recorded in §4–§5.
 
@@ -53,7 +53,20 @@ All 12 commits verified `Good "git"` signature (ED25519) by an independent pass;
 - `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities.
 - Enumeration timing (reduced Argon2 test params): sign-in known vs unknown median delta 0.18 ms; recovery 0.08 ms.
 
-**CI has not run on these commits** — the push gate is pending. The new `api-integration` CI job (fresh pinned `postgres:16` service, migrations + role provisioning, `npm run test:integration`) joins the existing five jobs; triggers remain push-to-`main` + `workflow_dispatch` only.
+## CI evidence (automated, `origin/main`)
+
+Push `2764083..5dc9fe8` (13 commits, one push event) triggered exactly **one** CI run — `52323967449` (<https://github.com/Hirushikanth/Seer/actions/runs/52323967449>, push, `main`, headSha `5dc9fe8…`, 58 s, conclusion `success`). Per-job conclusions verified from the run logs:
+
+| Job | Conclusion | Key log evidence |
+|---|---|---|
+| `static` (34s) | success | lint/typecheck/build green; API Jest `21 passed, 21 total` / `208 passed, 208 total`; web 2; worker 2; db node:test 2 pass / 0 fail |
+| `schema-suite` (26s) | success | `RESULT passed=187 failed=0` |
+| `concurrency-suite` (31s) | success | `RESULT passed=16 failed=0` |
+| `migrations` (47s) | success | 4 migrations applied; `SCHEMA VERIFY OK` (27 tables, 24 forced RLS, 21 policies, 17 triggers, 20 functions, 5 roles); `SCHEMA PARITY OK`; 5 login roles provisioned, own-`SET ROLE` only; negative migrate `P3005` |
+| `scans` (47s) | success | `found 0 vulnerabilities` (production, root + schema); full audit gate exit 0 (18 moderate dev-only, known); OSV-Scanner `No issues found` (899 + 15 packages); gitleaks `no leaks found` (19 commits + tree); Semgrep `0 findings` on 104 targets |
+| `api-integration` (51s, **first real CI run**) | success | fresh `postgres:16` service (pinned digest); 4 migrations applied; 5 roles provisioned; `Test Suites: 6 passed, 6 total` / `Tests: 51 passed, 51 total` |
+
+CI conservation: one run per push event (not per commit); no `workflow_dispatch`, re-runs or job reruns. Non-blocking log observations: benign setup-node cache-save races between parallel jobs; the known dev-only `glob`/`minimatch` moderates (expiry 2027-03-31, unchanged from M0); `osv-scanner.toml` `ignoreUntil` deprecation warning (rename to `effectiveUntil` at next touch); Prisma 8.0.1 availability notice (stay pinned).
 
 ## 4. Recorded decisions (implementation-level, within the accepted V0.2 planning baseline; no ADR required)
 
@@ -90,7 +103,8 @@ All 12 commits verified `Good "git"` signature (ED25519) by an independent pass;
 - `db/migrations`, `schema/`, `.github` triggers, `apps/web`, `apps/worker` untouched by M1; diff vs `origin/main` is `apps/api/**`, `.env.example`, `.github/workflows/ci.yml` (new job only) and lockfile entries for the three new dependencies.
 - Effort note for re-estimation: M1 was estimated 9–12 focused dev-days; it was executed on 28 December 2026 in one session using parallel agent lanes. Calendar/effort re-estimation stays scheduled for after M2 per the plan.
 
-## 7. Open items before M1 can be signed off
+## 7. Sign-off
 
-1. Push `main` to `origin` (owner gate) and verify the CI run green on all six jobs — including the first real run of `api-integration` — by reading the run logs, not the green dot.
-2. No other blockers; §5 deferrals do not gate M1 sign-off.
+1. ~~Push `main` to `origin` and verify CI green~~ — **done**: push `2764083..5dc9fe8` on 28 December 2026 (owner-approved gate); CI run `52323967449` green on all six jobs, verified from logs (§ CI evidence).
+2. No other blockers; §5 deferrals do not gate M1. **M1 is complete; M2 (Ledger core) may begin.**
+3. This register's CI-evidence update is committed locally and intentionally left unpushed so it rides with the first M2 push (a docs-only push would trigger a full CI run — conserved per the owner's CI rule).

@@ -1402,4 +1402,46 @@ describe('accounts endpoints (PostgreSQL 16, booted Nest app)', () => {
     expect(noOrigin.status).toBe(403);
     expect(noOrigin.body.error.code).toBe('ORIGIN_REJECTED');
   });
+
+  it('requires a matching X-CSRF-Token on ledger unsafe routes', async () => {
+    const user = await signup();
+    const account = await insertAccountFixture(pools, user.userId, {
+      name: 'CSRF Wallet',
+      currency: 'LKR',
+    });
+
+    const missing = await user.client.patch(
+      `/api/v1/accounts/${account.id}`,
+      { name: 'Changed without CSRF' },
+      { omitCsrf: true, idempotencyKey: generateIdempotencyKey() },
+    );
+    expect(missing.status).toBe(403);
+    expect(missing.body.error.code).toBe('CSRF_INVALID');
+
+    const wrong = await user.client.patch(
+      `/api/v1/accounts/${account.id}`,
+      { name: 'Changed with wrong CSRF' },
+      {
+        headers: { 'X-CSRF-Token': 'not-the-token' },
+        idempotencyKey: generateIdempotencyKey(),
+      },
+    );
+    expect(wrong.status).toBe(403);
+    expect(wrong.body.error.code).toBe('CSRF_INVALID');
+
+    const createMissing = await user.client.post(
+      '/api/v1/accounts',
+      { name: 'CSRF Create', type: 'CASH', currency: 'LKR' },
+      { omitCsrf: true, idempotencyKey: generateIdempotencyKey() },
+    );
+    expect(createMissing.status).toBe(403);
+    expect(createMissing.body.error.code).toBe('CSRF_INVALID');
+
+    // Neither the failed edits nor the failed create changed anything.
+    const stored = await accountRow(user.userId, account.id);
+    expect(stored?.name).toBe('CSRF Wallet');
+    const list = await user.client.get('/api/v1/accounts');
+    expect(list.status).toBe(200);
+    expect((list.body as { items: AccountBody[] }).items).toHaveLength(1);
+  });
 });

@@ -362,8 +362,12 @@ describe('cross-user RLS at the API boundary (PostgreSQL 16)', () => {
       }),
     );
 
-    // 3. Categories: read, edit, delete, archive/unarchive, reference in an entry and history filter.
-    expectNotFoundEnvelope(await userA.client.get(`/api/v1/categories/${bCategoryId}`));
+    // 3. Categories: list isolation, edit, delete, archive/unarchive, reference in an entry and history filter.
+    const aCategoryList = await userA.client.get('/api/v1/categories?includeArchived=true');
+    expect(aCategoryList.status).toBe(200);
+    expect(
+      (aCategoryList.body as { items: Array<{ id: string }> }).items.map((item) => item.id),
+    ).not.toContain(bCategoryId);
     expectNotFoundEnvelope(
       await idempotentRequest(userA.client, 'POST', '/api/v1/categories', {
         key: generateIdempotencyKey(),
@@ -405,8 +409,12 @@ describe('cross-user RLS at the API boundary (PostgreSQL 16)', () => {
     );
     expectNotFoundEnvelope(await userA.client.get(`/api/v1/transactions?categoryId=${bCategoryId}`));
 
-    // 4. Tags: read, rename, delete, archive/unarchive, attach in an entry and filter.
-    expectNotFoundEnvelope(await userA.client.get(`/api/v1/tags/${bTagId}`));
+    // 4. Tags: list isolation, rename, delete, archive/unarchive, attach in an entry and filter.
+    const aTagListWithArchived = await userA.client.get('/api/v1/tags?includeArchived=true');
+    expect(aTagListWithArchived.status).toBe(200);
+    expect(
+      (aTagListWithArchived.body as { items: Array<{ id: string }> }).items.map((item) => item.id),
+    ).not.toContain(bTagId);
     expectNotFoundEnvelope(
       await idempotentRequest(userA.client, 'PATCH', `/api/v1/tags/${bTagId}`, {
         key: generateIdempotencyKey(),

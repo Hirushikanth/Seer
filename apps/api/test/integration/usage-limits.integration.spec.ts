@@ -10,7 +10,7 @@ import {
   USAGE_WRITE_SCOPE,
   type UsageLimitConfig,
 } from '../../src/usagelimits/index.js';
-import { createIntegrationPools, withOwnerClient } from './helpers.js';
+import { createIntegrationPools, uniqueSuffix, withOwnerClient } from './helpers.js';
 import {
   createIdentityTestApp,
   type TestIdentityApp,
@@ -199,6 +199,94 @@ describe('per-user authenticated usage limits and meta currencies (PostgreSQL 16
     const logout = await user.client.delete('/api/v1/session');
     expect(logout.status).toBe(204);
     expect((await usageCounter(USAGE_WRITE_SCOPE, user.userId)).count).toBeNull();
+  });
+
+  it('counts GET /settings as a read and does not count PATCH /settings as a financial write', async () => {
+    const user = await signup();
+    for (let i = 0; i < readLimit; i += 1) {
+      const res = await user.client.get('/api/v1/settings');
+      expect(res.status).toBe(200);
+    }
+    expectRateLimited(await user.client.get('/api/v1/settings'));
+    expect((await usageCounter(USAGE_READ_SCOPE, user.userId)).count).toBe(readLimit);
+
+    const patch = await user.client.patch('/api/v1/settings', {
+      preferences: { theme: 'light' },
+    });
+    expect(patch.status).toBe(200);
+    expect((await usageCounter(USAGE_WRITE_SCOPE, user.userId)).count).toBeNull();
+  });
+
+  it('does not consume usage counters on idempotent replays', async () => {
+    const user = await signup();
+    const key = generateIdempotencyKey();
+    const body = { name: `Replay_${uniqueSuffix()}` };
+    const first = await idempotentRequest(user.client, 'POST', '/api/v1/tags', { key, body });
+    expect(first.status).toBe(201);
+    expect(first.headers['idempotency-replayed']).toBeUndefined();
+
+    for (let i = 0; i < 4; i += 1) {
+      const replay = await idempotentRequest(user.client, 'POST', '/api/v1/tags', { key, body });
+      expect(replay.status).toBe(201);
+      expect(replay.headers['idempotency-replayed']).toBe('true');
+      expect(replay.body).toEqual(first.body);
+    }
+    expect((await usageCounter(USAGE_WRITE_SCOPE, user.userId)).count).toBe(1);
+
+    const second = await idempotentRequest(user.client, 'POST', '/api/v1/tags', {
+      key: generateIdempotencyKey(),
+      body: { name: `Replay2_${uniqueSuffix()}` },
+    });
+    expect(second.status).toBe(201);
+    expect((await usageCounter(USAGE_WRITE_SCOPE, user.userId)).count).toBe(2);
+
+    const blocked = await idempotentRequest(user.client, 'POST', '/api/v1/tags', {
+      key: generateIdempotencyKey(),
+      body: { name: `Blocked_${uniqueSuffix()}` },
+    });
+    expectRateLimited(blocked);
+    expect((await usageCounter(USAGE_WRITE_SCOPE, user.userId)).count).toBe(2);
+  });
+
+  it('exercises burst allowance > 0 for reads and financial writes', async () => {
+    setUsageEnv({
+      [USAGE_LIMIT_ENV.READ_LIMIT]: '2',
+      [USAGE_LIMIT_ENV.WRITE_LIMIT]: '1',
+      [USAGE_LIMIT_ENV.BURST_ALLOWANCE]: '1',
+    });
+    const burstApp = await createIdentityTestApp();
+    try {
+      const user = await signupLedgerUser({ server: burstApp.server, config: burstApp.config });
+      for (let i = 0; i < 3; i += 1) {
+        const res = await user.client.get('/api/v1/session');
+        expect(res.status).toBe(200);
+      }
+      expectRateLimited(await user.client.get('/api/v1/accounts'));
+      expect((await usageCounter(USAGE_READ_SCOPE, user.userId)).count).toBe(3);
+
+      const account = await insertAccountFixture(pools, user.userId, { currency: 'LKR' });
+      for (let i = 0; i < 2; i += 1) {
+        const res = await idempotentRequest(user.client, 'PATCH', `/api/v1/accounts/${account.id}`, {
+          key: generateIdempotencyKey(),
+          body: { name: `Burst ${String(i)}` },
+        });
+        expect(res.status).toBe(200);
+      }
+      expectRateLimited(
+        await idempotentRequest(user.client, 'PATCH', `/api/v1/accounts/${account.id}`, {
+          key: generateIdempotencyKey(),
+          body: { name: 'Burst blocked' },
+        }),
+      );
+      expect((await usageCounter(USAGE_WRITE_SCOPE, user.userId)).count).toBe(2);
+    } finally {
+      await burstApp.close();
+      setUsageEnv({
+        [USAGE_LIMIT_ENV.READ_LIMIT]: String(readLimit),
+        [USAGE_LIMIT_ENV.WRITE_LIMIT]: String(writeLimit),
+        [USAGE_LIMIT_ENV.BURST_ALLOWANCE]: '0',
+      });
+    }
   });
 
   it('uses the contract defaults when environment overrides are absent', async () => {

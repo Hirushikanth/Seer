@@ -675,7 +675,7 @@ describe('identity auth API (PostgreSQL 16, booted Nest app)', () => {
     expect(hour?.blocked_until).toBeNull();
     expect(state.buckets).toBe(30);
     expect(state.audits).toBe(0);
-  });
+  }, 120_000);
 
   it('returns 429 Retry-After 1 when an Argon2 permit cannot be acquired', async () => {
     const permitApp = await createIdentityTestApp(

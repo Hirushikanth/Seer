@@ -1,4 +1,10 @@
-import { ARGON2_DEFAULTS, ConfigError, MIN_SECRET_BYTES, loadApiConfig } from './api-config.js';
+import {
+  ARGON2_DEFAULTS,
+  ConfigError,
+  LEGAL_VERSION_DEFAULTS,
+  MIN_SECRET_BYTES,
+  loadApiConfig,
+} from './api-config.js';
 
 const secret = (label: string): string => `${label}-${'x'.repeat(MIN_SECRET_BYTES)}`;
 
@@ -38,7 +44,33 @@ describe('loadApiConfig', () => {
         permitWaitMs: ARGON2_DEFAULTS.permitWaitMs,
       },
       port: 3000,
+      termsVersion: LEGAL_VERSION_DEFAULTS.termsVersion,
+      privacyNoticeVersion: LEGAL_VERSION_DEFAULTS.privacyNoticeVersion,
     });
+  });
+
+  it('defaults the legal versions to the draft markers and accepts overrides', () => {
+    expect(loadApiConfig(validEnv()).termsVersion).toBe('0.1-draft');
+    expect(loadApiConfig(validEnv()).privacyNoticeVersion).toBe('0.1-draft');
+
+    const config = loadApiConfig({
+      ...validEnv(),
+      TERMS_VERSION: 'terms-2026-12-28',
+      PRIVACY_NOTICE_VERSION: 'privacy-0.2',
+    });
+    expect(config.termsVersion).toBe('terms-2026-12-28');
+    expect(config.privacyNoticeVersion).toBe('privacy-0.2');
+  });
+
+  it('rejects legal versions outside 1-32 characters', () => {
+    const issues = captureIssues({
+      ...validEnv(),
+      TERMS_VERSION: 'x'.repeat(33),
+      PRIVACY_NOTICE_VERSION: 'y'.repeat(33),
+    });
+    expect(issues).toHaveLength(2);
+    expect(issues[0]).toContain('TERMS_VERSION must be between 1 and 32 characters');
+    expect(issues[1]).toContain('PRIVACY_NOTICE_VERSION must be between 1 and 32 characters');
   });
 
   it('normalises APP_ORIGIN and parses overrides', () => {

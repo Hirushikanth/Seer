@@ -1,10 +1,9 @@
-import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
-import type { PoolClient } from 'pg';
+import { Inject, Injectable } from '@nestjs/common';
 import { CLOCK, MINUTE_MS, type Clock } from '../common/index.js';
 import { SeerError } from '../common/errors/index.js';
 import type { RequestWithContext } from '../common/http.types.js';
 import { AppConfig } from '../config/index.js';
-import { DatabasePools } from '../db/index.js';
+import { DATABASE_POOLS, type SharedDatabase } from '../db/index.js';
 import {
   RateLimitCounter,
   type RateLimitRule,
@@ -60,16 +59,16 @@ function isFinancialWritePath(pathname: string): boolean {
 }
 
 @Injectable()
-export class UsageLimitService implements OnModuleDestroy {
+export class UsageLimitService {
   private readonly config: UsageLimitConfig;
   private readonly readRule: RateLimitRule;
   private readonly writeRule: RateLimitRule;
-  private pools: DatabasePools | undefined;
   private counter: RateLimitCounter | undefined;
 
   constructor(
     private readonly appConfig: AppConfig,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(DATABASE_POOLS) private readonly db: SharedDatabase,
   ) {
     this.config = loadUsageLimitConfig();
     // Burst allowance is folded into the same fixed minute window (see usage-limits.config.ts).
@@ -85,27 +84,14 @@ export class UsageLimitService implements OnModuleDestroy {
     };
   }
 
-  private getPools(): DatabasePools {
-    this.pools ??= DatabasePools.fromEnv();
-    return this.pools;
-  }
-
   private getCounter(): RateLimitCounter {
     if (this.counter === undefined) {
-      const counter = new RateLimitCounter(
-        { withAuthTx: <T>(fn: (client: PoolClient) => Promise<T>) => this.getPools().withAuthTx(fn) },
-        { hmacKey: this.appConfig.get().rateLimitHmacKey, clock: this.clock },
-      );
-      this.counter = counter;
+      this.counter = new RateLimitCounter(this.db, {
+        hmacKey: this.appConfig.get().rateLimitHmacKey,
+        clock: this.clock,
+      });
     }
     return this.counter;
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    const pools = this.pools;
-    this.pools = undefined;
-    this.counter = undefined;
-    if (pools) await pools.end();
   }
 
   // Counts an authenticated request after session resolution. Unauthenticated requests (no

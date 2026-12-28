@@ -1,8 +1,8 @@
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { LEDGER_AUDIT_EVENT_TYPES, writeLedgerAudit } from '../../audit/index.js';
 import { SeerError } from '../../common/errors/index.js';
-import { DatabasePools } from '../../db/index.js';
+import { DATABASE_POOLS, type SharedDatabase } from '../../db/index.js';
 import {
   recordIdempotencySuccess,
   type IdempotencyRequestContext,
@@ -38,19 +38,8 @@ function dtoRecord(dto: TagDto): Record<string, unknown> {
 }
 
 @Injectable()
-export class TagsService implements OnModuleDestroy {
-  private pools: DatabasePools | undefined;
-
-  private getPools(): DatabasePools {
-    this.pools ??= DatabasePools.fromEnv();
-    return this.pools;
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    const pools = this.pools;
-    this.pools = undefined;
-    if (pools) await pools.end();
-  }
+export class TagsService {
+  constructor(@Inject(DATABASE_POOLS) private readonly db: SharedDatabase) {}
 
   private async loadTag(
     client: PoolClient,
@@ -91,7 +80,7 @@ export class TagsService implements OnModuleDestroy {
 
   async list(actor: TagActor, query: unknown): Promise<TagListDto> {
     const parsed = parseTagListQuery(query);
-    return this.getPools().withUserTx(actor.userId, async (client) => {
+    return this.db.withUserTx(actor.userId, async (client) => {
       const archivedClause = parsed.includeArchived ? '' : ' AND t.archived_at IS NULL';
       const result = await client.query<TagWithUsedRow>(
         `${TAG_SELECT} WHERE t.user_id = $1${archivedClause} ORDER BY t.name, t.id`,
@@ -107,7 +96,7 @@ export class TagsService implements OnModuleDestroy {
     body: unknown,
   ): Promise<TagDto> {
     const parsed = parseTagWriteBody(body);
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO tags (user_id, name) VALUES ($1, $2) RETURNING id::text AS id`,
         [actor.userId, parsed.name],
@@ -137,7 +126,7 @@ export class TagsService implements OnModuleDestroy {
     body: unknown,
   ): Promise<TagDto> {
     assertUuidOrNotFound(id);
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       const row = await this.lockTag(client, actor.userId, id);
       if (row === null) throw SeerError.fromCode('NOT_FOUND');
       const parsed = parseTagWriteBody(body);
@@ -172,7 +161,7 @@ export class TagsService implements OnModuleDestroy {
     id: string,
   ): Promise<TagDto> {
     assertUuidOrNotFound(id);
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       const row = await this.lockTag(client, actor.userId, id);
       if (row === null) throw SeerError.fromCode('NOT_FOUND');
       if (row.archived_at === null) {
@@ -203,7 +192,7 @@ export class TagsService implements OnModuleDestroy {
     id: string,
   ): Promise<TagDto> {
     assertUuidOrNotFound(id);
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       const row = await this.lockTag(client, actor.userId, id);
       if (row === null) throw SeerError.fromCode('NOT_FOUND');
       if (row.archived_at !== null) {
@@ -235,7 +224,7 @@ export class TagsService implements OnModuleDestroy {
     id: string,
   ): Promise<void> {
     assertUuidOrNotFound(id);
-    await this.getPools().withUserTx(context.userId, async (client) => {
+    await this.db.withUserTx(context.userId, async (client) => {
       const row = await this.lockTag(client, actor.userId, id);
       if (row === null) throw SeerError.fromCode('NOT_FOUND');
       if (await this.isUsed(client, actor.userId, row.id)) {

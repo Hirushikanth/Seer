@@ -6,6 +6,7 @@ import { DefaultIdentityRuntime } from '../auth/identity-runtime.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { SessionService } from '../auth/session.service.js';
 import { AuthModule } from '../auth/auth.module.js';
+import { DatabaseModule } from '../db/index.js';
 import { IdempotencyGuard } from './guard.js';
 import { IdempotencyInterceptor } from './interceptor.js';
 import { IdempotencyService } from './service.js';
@@ -14,7 +15,7 @@ import { IdempotencyService } from './service.js';
 // referenced by the decorator plus the session guard wiring they depend on (SessionGuard and
 // SessionService are not exported by M1 AuthModule, which is read-only for this phase).
 @Module({
-  imports: [AuthModule],
+  imports: [DatabaseModule, AuthModule],
   providers: [
     DatabaseConnection,
     { provide: CLOCK, useValue: systemClock },

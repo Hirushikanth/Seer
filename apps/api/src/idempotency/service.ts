@@ -1,6 +1,6 @@
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { canonicalizeJson } from '../common/json-canonicalize.js';
-import { DatabasePools } from '../db/database-pools.js';
+import { DATABASE_POOLS, type SharedDatabase } from '../db/index.js';
 import type { IdempotencyRequestContext } from './context.js';
 import { recordIdempotencyFailure } from './record.js';
 
@@ -33,21 +33,8 @@ function isUniqueViolationOn(error: unknown, constraint: string): boolean {
 }
 
 @Injectable()
-export class IdempotencyService implements OnModuleDestroy {
-  private pools: DatabasePools | undefined;
-
-  // Pools are created lazily from the role URLs so compiling/testing modules without database
-  // environment variables stays side-effect free (same pattern as M1 DatabaseConnection).
-  protected getPools(): DatabasePools {
-    this.pools ??= DatabasePools.fromEnv();
-    return this.pools;
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    const pools = this.pools;
-    this.pools = undefined;
-    if (pools) await pools.end();
-  }
+export class IdempotencyService {
+  constructor(@Inject(DATABASE_POOLS) private readonly db: SharedDatabase) {}
 
   // Protocol step 1: look up (user_id, scope, key) under app_user before any business work.
   // An expired row is ignored and deleted in the same transaction; an unexpired row with the
@@ -65,7 +52,7 @@ export class IdempotencyService implements OnModuleDestroy {
   }
 
   private async lookup(context: IdempotencyRequestContext): Promise<IdempotencyLookupResult> {
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       const result = await client.query<IdempotencyRow>(
         `SELECT request_hash, response_status, response_body,
                 (expires_at <= now()) AS expired
@@ -112,7 +99,7 @@ export class IdempotencyService implements OnModuleDestroy {
     errorBody: Record<string, unknown>,
   ): Promise<IdempotencyFailureRecordResult> {
     try {
-      await this.getPools().withUserTx(context.userId, async (client) => {
+      await this.db.withUserTx(context.userId, async (client) => {
         await recordIdempotencyFailure(client, context, status, errorBody);
       });
       return { kind: 'recorded' };

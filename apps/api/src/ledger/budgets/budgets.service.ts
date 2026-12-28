@@ -1,4 +1,4 @@
-import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import {
   LEDGER_AUDIT_EVENT_TYPES,
@@ -12,7 +12,7 @@ import {
   type Clock,
 } from '../../common/index.js';
 import { SeerError } from '../../common/errors/index.js';
-import { DatabasePools } from '../../db/index.js';
+import { DATABASE_POOLS, type SharedDatabase } from '../../db/index.js';
 import {
   recordIdempotencySuccess,
   type IdempotencyRequestContext,
@@ -175,26 +175,16 @@ FROM totals t
 CROSS JOIN params pr`;
 
 @Injectable()
-export class BudgetsService implements OnModuleDestroy {
-  private pools: DatabasePools | undefined;
-
-  constructor(@Inject(CLOCK) private readonly clock: Clock) {}
-
-  protected getPools(): DatabasePools {
-    this.pools ??= DatabasePools.fromEnv();
-    return this.pools;
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    const pools = this.pools;
-    this.pools = undefined;
-    if (pools) await pools.end();
-  }
+export class BudgetsService {
+  constructor(
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(DATABASE_POOLS) private readonly db: SharedDatabase,
+  ) {}
 
   async list(user: BudgetUser, query: unknown): Promise<BudgetList> {
     const parsed = parseBudgetListQuery(query);
     const month = parsed.month ?? currentMonth(user.timeZone, this.clock());
-    return this.getPools().withUserTx(user.userId, async (client) => {
+    return this.db.withUserTx(user.userId, async (client) => {
       const rows = await this.fetchBudgetsForMonth(client, user.userId, month);
       const items: Budget[] = [];
       for (const row of rows) {
@@ -211,7 +201,7 @@ export class BudgetsService implements OnModuleDestroy {
     body: unknown,
   ): Promise<Budget> {
     const parsed = parseBudgetCreateBody(body);
-    return this.getPools().withUserTx(user.userId, async (client) => {
+    return this.db.withUserTx(user.userId, async (client) => {
       const currency = parsed.currency ?? user.reportingCurrency;
       const currencyRow = await this.loadCurrency(client, currency);
       if (!currencyRow) {
@@ -277,7 +267,7 @@ export class BudgetsService implements OnModuleDestroy {
   ): Promise<Budget> {
     if (!isUuid(rawId)) throw SeerError.fromCode('NOT_FOUND');
     const parsed = parseBudgetUpdateBody(body);
-    return this.getPools().withUserTx(userId, async (client) => {
+    return this.db.withUserTx(userId, async (client) => {
       const existingResult = await client.query<BudgetDbRow>(
         `SELECT ${SELECT_BUDGET_COLUMNS}
          FROM budgets b
@@ -360,7 +350,7 @@ export class BudgetsService implements OnModuleDestroy {
     rawId: string,
   ): Promise<void> {
     if (!isUuid(rawId)) throw SeerError.fromCode('NOT_FOUND');
-    await this.getPools().withUserTx(userId, async (client) => {
+    await this.db.withUserTx(userId, async (client) => {
       const deleted = await client.query<{ id: string }>(
         `DELETE FROM budgets WHERE user_id = $1::uuid AND id = $2::uuid RETURNING id::text AS id`,
         [userId, rawId],

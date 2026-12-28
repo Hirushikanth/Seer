@@ -2,9 +2,13 @@ import { Logger } from '@nestjs/common';
 import pg from 'pg';
 import type { PoolClient, QueryResult, QueryResultRow } from 'pg';
 import {
+  DEFAULT_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS,
+  DEFAULT_LOCK_TIMEOUT_MS,
+  DEFAULT_STATEMENT_TIMEOUT_MS,
   assertRuntimeRole,
   buildDatabaseConfig,
   loadDatabaseConfig,
+  resolveRoleMaxPoolSize,
   type DatabaseConfig,
   type RuntimeRole,
 } from './database-config.js';
@@ -33,14 +37,32 @@ export const DATABASE_POOLS = Symbol('SEER_DATABASE_POOLS');
 // DISCARD ALL runs before the connection returns to the pool
 // (docs/planning/03-System-Architecture.md section 4; docs/planning/08-Security-and-Testing-Strategy.md
 // section 4). Role names come from a closed literal whitelist: no string interpolation reaches SQL.
+//
+// Pools are lazily created per role with the architecture section 9.2 defaults (app_user max 10,
+// app_auth max 4, worker roles max 2) and connect-time statement/lock/idle-in-transaction
+// timeouts. The timeouts are also applied transaction-locally so DISCARD ALL cannot weaken them.
 export class DatabasePools {
   private readonly logger = new Logger(DatabasePools.name);
   private readonly pools = new Map<RuntimeRole, pg.Pool>();
+  private static shared: { readonly pools: DatabasePools; refs: number } | undefined;
 
-  constructor(private readonly config: DatabaseConfig) {}
+  constructor(
+    private readonly config: DatabaseConfig,
+    private readonly refCounted: boolean = false,
+  ) {}
 
+  // Returns the process-wide shared pool holder. Every caller receives the same DatabasePools
+  // instance (one underlying pg Pool per role) and holds one reference; the last end() closes the
+  // pools. This lets legacy callers that construct DatabasePools.fromEnv() lazily (including the
+  // read-only M1 DatabaseConnection) share the same pools as the DI-provided DatabaseModule.
   static fromEnv(env: Readonly<Record<string, string | undefined>> = process.env): DatabasePools {
-    return new DatabasePools(loadDatabaseConfig(env));
+    if (DatabasePools.shared !== undefined) {
+      DatabasePools.shared.refs += 1;
+      return DatabasePools.shared.pools;
+    }
+    const pools = new DatabasePools(loadDatabaseConfig(env), true);
+    DatabasePools.shared = { pools, refs: 1 };
+    return pools;
   }
 
   static fromRoleUrls(
@@ -58,11 +80,19 @@ export class DatabasePools {
     if (connectionString === undefined || connectionString === '') {
       throw new Error(`No database URL configured for runtime role ${actualRole}`);
     }
+    const statementTimeoutMs = this.config.statementTimeoutMs ?? DEFAULT_STATEMENT_TIMEOUT_MS;
+    const lockTimeoutMs = this.config.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
+    const idleInTransactionTimeoutMs =
+      this.config.idleInTransactionSessionTimeoutMs ??
+      DEFAULT_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS;
     const pool = new pg.Pool({
       connectionString,
-      max: this.config.maxPoolSize ?? 5,
+      max: resolveRoleMaxPoolSize(this.config, actualRole),
       connectionTimeoutMillis: this.config.connectionTimeoutMs ?? 5_000,
       idleTimeoutMillis: this.config.idleTimeoutMs ?? 30_000,
+      statement_timeout: statementTimeoutMs,
+      lock_timeout: lockTimeoutMs,
+      idle_in_transaction_session_timeout: idleInTransactionTimeoutMs,
     });
     pool.on('error', (error: Error) => {
       // Log only the error class name: connection errors must not leak credentials or queries.
@@ -96,6 +126,24 @@ export class DatabasePools {
     }, fn);
   }
 
+  private async applyTransactionTimeouts(client: PoolClient): Promise<void> {
+    const statementTimeoutMs = this.config.statementTimeoutMs ?? DEFAULT_STATEMENT_TIMEOUT_MS;
+    const lockTimeoutMs = this.config.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
+    const idleInTransactionTimeoutMs =
+      this.config.idleInTransactionSessionTimeoutMs ??
+      DEFAULT_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS;
+    await client.query(
+      `SELECT set_config('statement_timeout', $1, true),
+              set_config('lock_timeout', $2, true),
+              set_config('idle_in_transaction_session_timeout', $3, true)`,
+      [
+        String(statementTimeoutMs),
+        String(lockTimeoutMs),
+        String(idleInTransactionTimeoutMs),
+      ],
+    );
+  }
+
   private async runTransaction<T>(
     role: RuntimeRole,
     setup: ((client: PoolClient) => Promise<void>) | undefined,
@@ -105,6 +153,7 @@ export class DatabasePools {
     let destroyConnection = false;
     try {
       await client.query('BEGIN');
+      await this.applyTransactionTimeouts(client);
       await this.setLocalRole(client, role);
       if (setup) await setup(client);
       const result = await fn(client);
@@ -153,8 +202,16 @@ export class DatabasePools {
     }
   }
 
-  // Closes every pool that was created. Safe to call more than once.
+  // Closes every pool that was created. For shared fromEnv() holders this releases one reference;
+  // the pools close when the last holder releases. Safe to call more than once.
   async end(): Promise<void> {
+    if (this.refCounted) {
+      const shared = DatabasePools.shared;
+      if (shared === undefined || shared.pools !== this) return;
+      shared.refs -= 1;
+      if (shared.refs > 0) return;
+      DatabasePools.shared = undefined;
+    }
     const pools = [...this.pools.values()];
     this.pools.clear();
     await Promise.all(pools.map((pool) => pool.end()));

@@ -1,26 +1,18 @@
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
-import { DatabasePools } from '../../db/index.js';
+import { DATABASE_POOLS, type DatabasePools, type SharedDatabase } from '../../db/index.js';
 
-// Lane-local lazy DatabasePools instance (same pattern as IdempotencyService /
-// DatabaseConnection): pools are created from role URLs on first use so compiling the module
-// without database environment variables stays side-effect free, and closed on module destroy.
+// Transactions/drafts facade over the application's shared DatabasePools provider: pools are
+// created lazily on first use by SharedDatabasePools and closed once by DatabaseModule.
 @Injectable()
-export class LedgerDatabase implements OnModuleDestroy {
-  private pools: DatabasePools | undefined;
+export class LedgerDatabase {
+  constructor(@Inject(DATABASE_POOLS) private readonly db: SharedDatabase) {}
 
   getPools(): DatabasePools {
-    this.pools ??= DatabasePools.fromEnv();
-    return this.pools;
+    return this.db.getPools();
   }
 
   withUserTx<T>(userId: string, fn: (client: PoolClient) => Promise<T>): Promise<T> {
-    return this.getPools().withUserTx(userId, fn);
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    const pools = this.pools;
-    this.pools = undefined;
-    if (pools) await pools.end();
+    return this.db.withUserTx(userId, fn);
   }
 }

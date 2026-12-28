@@ -1,31 +1,23 @@
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
-import { DatabasePools } from '../../db/index.js';
+import { DATABASE_POOLS, type DatabasePools, type SharedDatabase } from '../../db/index.js';
 
-// Own lazy DatabasePools instance for the rates module, following the idempotency module pattern:
-// pools are created on the first database call (so compiling the module without database env
-// stays side-effect free) and closed on module destroy. Writes run under app_user with RLS;
-// rate-limit counters run under app_auth through the same pool holder.
+// Rates module facade over the application's shared DatabasePools provider. Pools stay lazily
+// created by SharedDatabasePools; the shared DatabaseModule owns shutdown. Writes run under
+// app_user with RLS; rate-limit counters run under app_auth through the same holder.
 @Injectable()
-export class RatesDatabase implements OnModuleDestroy {
-  private pools: DatabasePools | undefined;
+export class RatesDatabase {
+  constructor(@Inject(DATABASE_POOLS) private readonly db: SharedDatabase) {}
 
   getPools(): DatabasePools {
-    this.pools ??= DatabasePools.fromEnv();
-    return this.pools;
+    return this.db.getPools();
   }
 
   withAuthTx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
-    return this.getPools().withAuthTx(fn);
+    return this.db.withAuthTx(fn);
   }
 
   withUserTx<T>(userId: string, fn: (client: PoolClient) => Promise<T>): Promise<T> {
-    return this.getPools().withUserTx(userId, fn);
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    const pools = this.pools;
-    this.pools = undefined;
-    if (pools) await pools.end();
+    return this.db.withUserTx(userId, fn);
   }
 }

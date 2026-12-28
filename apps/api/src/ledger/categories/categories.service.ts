@@ -1,8 +1,8 @@
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { LEDGER_AUDIT_EVENT_TYPES, writeLedgerAudit } from '../../audit/index.js';
 import { SeerError } from '../../common/errors/index.js';
-import { DatabasePools } from '../../db/index.js';
+import { DATABASE_POOLS, type SharedDatabase } from '../../db/index.js';
 import {
   recordIdempotencySuccess,
   type IdempotencyRequestContext,
@@ -47,19 +47,8 @@ function dtoRecord(dto: CategoryDto): Record<string, unknown> {
 }
 
 @Injectable()
-export class CategoriesService implements OnModuleDestroy {
-  private pools: DatabasePools | undefined;
-
-  private getPools(): DatabasePools {
-    this.pools ??= DatabasePools.fromEnv();
-    return this.pools;
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    const pools = this.pools;
-    this.pools = undefined;
-    if (pools) await pools.end();
-  }
+export class CategoriesService {
+  constructor(@Inject(DATABASE_POOLS) private readonly db: SharedDatabase) {}
 
   private async lockCategory(
     client: PoolClient,
@@ -92,7 +81,7 @@ export class CategoriesService implements OnModuleDestroy {
 
   async list(actor: CategoryActor, query: unknown): Promise<CategoryListDto> {
     const parsed = parseCategoryListQuery(query);
-    return this.getPools().withUserTx(actor.userId, async (client) => {
+    return this.db.withUserTx(actor.userId, async (client) => {
       const params: unknown[] = [actor.userId];
       let sql = `SELECT ${CATEGORY_COLUMNS} FROM categories WHERE user_id = $1`;
       if (parsed.kind !== null) {
@@ -114,7 +103,7 @@ export class CategoriesService implements OnModuleDestroy {
     body: unknown,
   ): Promise<CategoryDto> {
     const parsed = parseCategoryCreateBody(body);
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       if (parsed.parentId !== null) {
         const parentResult = await client.query<{
           kind: CategoryKind;
@@ -163,7 +152,7 @@ export class CategoriesService implements OnModuleDestroy {
     body: unknown,
   ): Promise<CategoryDto> {
     assertUuidOrNotFound(id);
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       const row = await this.lockCategory(client, actor.userId, id);
       if (row === null) throw SeerError.fromCode('NOT_FOUND');
       if (row.system_key !== null) throw SeerError.fromCode('BUILT_IN_CATEGORY');
@@ -244,7 +233,7 @@ export class CategoriesService implements OnModuleDestroy {
     id: string,
   ): Promise<CategoryDto> {
     assertUuidOrNotFound(id);
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       const row = await this.lockCategory(client, actor.userId, id);
       if (row === null) throw SeerError.fromCode('NOT_FOUND');
       if (row.system_key !== null) throw SeerError.fromCode('BUILT_IN_CATEGORY');
@@ -292,7 +281,7 @@ export class CategoriesService implements OnModuleDestroy {
     id: string,
   ): Promise<CategoryDto> {
     assertUuidOrNotFound(id);
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       const row = await this.lockCategory(client, actor.userId, id);
       if (row === null) throw SeerError.fromCode('NOT_FOUND');
       if (row.system_key !== null) throw SeerError.fromCode('BUILT_IN_CATEGORY');
@@ -342,7 +331,7 @@ export class CategoriesService implements OnModuleDestroy {
     id: string,
   ): Promise<void> {
     assertUuidOrNotFound(id);
-    await this.getPools().withUserTx(context.userId, async (client) => {
+    await this.db.withUserTx(context.userId, async (client) => {
       const row = await this.lockCategory(client, actor.userId, id);
       if (row === null) throw SeerError.fromCode('NOT_FOUND');
       if (row.system_key !== null) throw SeerError.fromCode('BUILT_IN_CATEGORY');

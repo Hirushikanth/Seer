@@ -1,4 +1,4 @@
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { LEDGER_AUDIT_EVENT_TYPES, writeLedgerAudit } from '../../audit/index.js';
 import {
@@ -8,7 +8,7 @@ import {
   type ErrorField,
 } from '../../common/index.js';
 import { SeerError } from '../../common/errors/index.js';
-import { DatabasePools } from '../../db/index.js';
+import { DATABASE_POOLS, type SharedDatabase } from '../../db/index.js';
 import {
   recordIdempotencySuccess,
   type IdempotencyRequestContext,
@@ -183,21 +183,8 @@ function dtoRecord(dto: AccountDto): Record<string, unknown> {
 }
 
 @Injectable()
-export class AccountsService implements OnModuleDestroy {
-  private pools: DatabasePools | undefined;
-
-  // Pools are created lazily so compiling/testing modules without database environment variables
-  // stays side-effect free (same pattern as M1 DatabaseConnection and IdempotencyService).
-  private getPools(): DatabasePools {
-    this.pools ??= DatabasePools.fromEnv();
-    return this.pools;
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    const pools = this.pools;
-    this.pools = undefined;
-    if (pools) await pools.end();
-  }
+export class AccountsService {
+  constructor(@Inject(DATABASE_POOLS) private readonly db: SharedDatabase) {}
 
   private async loadCurrencies(client: PoolClient): Promise<Map<string, number>> {
     const result = await client.query<{ code: string; decimal_places: number }>(
@@ -293,7 +280,7 @@ export class AccountsService implements OnModuleDestroy {
 
   async list(actor: AccountActor, query: unknown): Promise<AccountListDto> {
     const parsed = parseAccountsQuery(query);
-    return this.getPools().withUserTx(actor.userId, async (client) => {
+    return this.db.withUserTx(actor.userId, async (client) => {
       const currencies = await this.loadCurrencies(client);
       const env = await this.loadDtoEnvironment(client, actor, currencies);
       const rows = await this.queryAccounts(client, actor.userId, parsed.status);
@@ -303,7 +290,7 @@ export class AccountsService implements OnModuleDestroy {
 
   async get(actor: AccountActor, id: string): Promise<AccountDto> {
     assertUuidOrNotFound(id);
-    return this.getPools().withUserTx(actor.userId, async (client) => {
+    return this.db.withUserTx(actor.userId, async (client) => {
       const currencies = await this.loadCurrencies(client);
       const env = await this.loadDtoEnvironment(client, actor, currencies);
       const row = await this.fetchAccountWithBalance(client, actor.userId, id);
@@ -317,7 +304,7 @@ export class AccountsService implements OnModuleDestroy {
     body: unknown,
   ): Promise<AccountDto> {
     const candidate = candidateCurrency(body);
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       const currencies = await this.loadCurrencies(client);
       const decimals = candidate === null ? null : (currencies.get(candidate) ?? null);
       const parsed = parseAccountCreateBody(body, decimals, actor.timeZone);
@@ -377,7 +364,7 @@ export class AccountsService implements OnModuleDestroy {
     body: unknown,
   ): Promise<AccountDto> {
     assertUuidOrNotFound(id);
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       const locked = await this.lockAccount(client, actor.userId, id);
       if (locked === null) throw SeerError.fromCode('NOT_FOUND');
       const currencies = await this.loadCurrencies(client);
@@ -440,7 +427,7 @@ export class AccountsService implements OnModuleDestroy {
     id: string,
   ): Promise<AccountDto> {
     assertUuidOrNotFound(id);
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       const locked = await this.lockAccount(client, actor.userId, id);
       if (locked === null) throw SeerError.fromCode('NOT_FOUND');
       const currencies = await this.loadCurrencies(client);
@@ -487,7 +474,7 @@ export class AccountsService implements OnModuleDestroy {
     id: string,
   ): Promise<AccountDto> {
     assertUuidOrNotFound(id);
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       const locked = await this.lockAccount(client, actor.userId, id);
       if (locked === null) throw SeerError.fromCode('NOT_FOUND');
       const currencies = await this.loadCurrencies(client);
@@ -524,7 +511,7 @@ export class AccountsService implements OnModuleDestroy {
     id: string,
   ): Promise<void> {
     assertUuidOrNotFound(id);
-    await this.getPools().withUserTx(context.userId, async (client) => {
+    await this.db.withUserTx(context.userId, async (client) => {
       const locked = await this.lockAccount(client, actor.userId, id);
       if (locked === null) throw SeerError.fromCode('NOT_FOUND');
       const postings = await client.query(
@@ -559,7 +546,7 @@ export class AccountsService implements OnModuleDestroy {
     body: unknown,
   ): Promise<AccountDto> {
     assertUuidOrNotFound(id);
-    return this.getPools().withUserTx(context.userId, async (client) => {
+    return this.db.withUserTx(context.userId, async (client) => {
       const locked = await this.lockAccount(client, actor.userId, id);
       if (locked === null) throw SeerError.fromCode('NOT_FOUND');
       if (locked.status !== 'ACTIVE') throw SeerError.fromCode('ACCOUNT_ARCHIVED');

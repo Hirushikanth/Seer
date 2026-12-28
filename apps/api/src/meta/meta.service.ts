@@ -1,5 +1,5 @@
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
-import { DatabasePools } from '../db/index.js';
+import { Inject, Injectable } from '@nestjs/common';
+import { DATABASE_POOLS, type SharedDatabase } from '../db/index.js';
 import { SUPPORTED_CURRENCY_ORDER, type CurrencyItem, type CurrencyList } from './meta.types.js';
 import type { Currency } from '../auth/auth.types.js';
 
@@ -8,22 +8,11 @@ import type { Currency } from '../auth/auth.types.js';
 // so compiling AppModule without database environment variables (unit tests) stays side-effect
 // free.
 @Injectable()
-export class MetaService implements OnModuleDestroy {
-  private pools: DatabasePools | undefined;
-
-  private getPools(): DatabasePools {
-    this.pools ??= DatabasePools.fromEnv();
-    return this.pools;
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    const pools = this.pools;
-    this.pools = undefined;
-    if (pools) await pools.end();
-  }
+export class MetaService {
+  constructor(@Inject(DATABASE_POOLS) private readonly db: SharedDatabase) {}
 
   async listCurrencies(): Promise<CurrencyList> {
-    const rows = await this.getPools().withAuthTx(async (client) => {
+    const rows = await this.db.withAuthTx(async (client) => {
       const result = await client.query<{ code: string; decimal_places: number }>(
         'SELECT code::text AS code, decimal_places FROM currencies',
       );

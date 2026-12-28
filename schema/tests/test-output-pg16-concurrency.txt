@@ -1,0 +1,18 @@
+PASS - two simultaneous posted reversals of one expense: one succeeds, the other is rejected
+PASS - two simultaneous linked refunds on one purchase: the per-category cap rejects the second
+PASS - posting commits before an archive attempt: archive is rejected for a non-zero balance
+PASS - archive commits before a posting: the waiting posting is rejected as archived
+PASS - a correction racing a standalone reversal: the correction commits, the standalone reversal is rejected
+PASS - two concurrent requests with one idempotency key: one insert wins, the duplicate gets a unique violation
+PASS - two simultaneous device-reset completions: exactly one completes and revokes sessions, devices and codes
+PASS - device-reset completion racing cancellation: the completion wins and the cancellation touches no row
+PASS - worker locks a due deletion row and inserts the job; a cancellation waiting on that lock is refused
+PASS - worker locks a due deletion row then rolls back: the waiting cancellation is still refused by the current-clock check
+PASS - cancellation committed before the grace ends prevents the later worker scan from creating a job
+PASS - two workers scanning due deletions never claim the same user row
+PASS - journal acknowledgement racing a purge: acknowledgement commits and the purge cannot remove the fresh job
+PASS - two workers purging the same 35-day-old acknowledged job: one deletes it, the other deletes zero rows
+PASS - per-transaction RLS context does not leak to the next transaction on a reused connection
+PASS - request roles are NOLOGIN and non-superuser, cannot assume each other, and only app_user is subject to RLS
+
+RESULT passed=16 failed=0

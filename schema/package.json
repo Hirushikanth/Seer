@@ -1,0 +1,13 @@
+{
+  "name": "seer-schema-tests",
+  "private": true,
+  "scripts": {
+    "test": "node tests/run.js",
+    "test:pg": "node tests/run.js",
+    "test:concurrency": "node tests/concurrency.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "pg": "8.23.1"
+  }
+}

@@ -1,0 +1,189 @@
+PASS accepted     - opening balance: bank +LKR 45,000 / opening equity -45,000
+PASS accepted     - USD opening balance is allowed
+PASS rejected     - opening balance on a non-card account cannot be posted twice :: account already has an opening balance
+PASS rejected     - credit-card opening balance cannot be positive :: a credit-card opening balance is debt stored as a negative balance
+PASS accepted     - credit-card opening debt is stored negative
+PASS accepted     - salary income: bank +100,000 / income category -100,000
+PASS accepted     - food expense: cash -500 / expense category +500
+PASS accepted     - card purchase: card -5,000 / expense category +5,000
+PASS accepted     - split-category expense is allowed
+PASS accepted     - correction seed expense
+PASS accepted     - second correction seed expense
+PASS accepted     - seed expense in category that will be archived
+PASS accepted     - Bob has his own valid expense
+PASS accepted     - draft stores a typed payload without postings
+PASS rejected     - draft payload must be an object :: new row for relation "transaction_drafts" violates check constraint "transaction_drafts_pa
+PASS rejected     - income account posting cannot be negative :: income account postings must be positive
+PASS rejected     - income category posting cannot be positive :: income needs a negative income-category posting
+PASS rejected     - income cannot use an expense category :: income needs a negative income-category posting
+PASS rejected     - expense account posting cannot be positive :: expense account postings must be negative
+PASS rejected     - expense category posting cannot be negative :: expense needs a positive expense-category posting
+PASS rejected     - expense cannot use an income category :: expense needs a positive expense-category posting
+PASS rejected     - income cannot use opening equity :: income cannot use a system account
+PASS rejected     - raw LKR amount with three decimal places is not rounded :: amount has too many decimal places for LKR
+PASS rejected     - raw JPY amount with a decimal place is rejected :: amount has too many decimal places for JPY
+PASS rejected     - zero-amount posting is rejected :: new row for relation "postings" violates check constraint "postings_amount_check"
+PASS rejected     - amount at the numeric bound is rejected :: new row for relation "postings" violates check constraint "postings_amount_check"
+PASS rejected     - future effective date is rejected :: effective date 2099-01-01 outside allowed range (2000-01-01 to 2026-12-27)
+PASS rejected     - effective date before 2000 is rejected :: effective date 1999-12-31 outside allowed range (2000-01-01 to 2026-12-27)
+PASS rejected     - tax-free LKR amount with trailing scale beyond currency is rejected :: expense account postings must be negative
+PASS accepted     - same-currency transfer with a fee: bank -1005, cash +1000, fee +5
+PASS rejected     - same-currency transfer cannot have two destination accounts :: transfer needs exactly one source and one destination account
+PASS rejected     - same-currency transfer with FX fields is rejected :: a same-currency transfer carries no FX fields
+PASS accepted     - cross-currency transfer with fee balances both currencies
+PASS rejected     - cross-currency transfer without rate fields is rejected :: cross-currency transfer requires rate, date and source
+PASS rejected     - cross-currency transfer fee in destination currency is rejected :: a cross-currency fee is charged only in the source currency
+PASS accepted     - multi-currency reversal of a cross-currency transfer is allowed
+PASS rejected     - a cross-currency transfer cannot be reversed twice :: transaction has already been reversed
+PASS rejected     - a reversal must copy the FX details of a cross-currency transfer :: insert or update on table "transactions" violates foreign key constraint "transactions_ori
+PASS accepted     - ordinary reversal mirrors the salary and keeps its effective date
+PASS rejected     - a second posted reversal of the same transaction is rejected :: transaction has already been reversed
+PASS rejected     - a reversal cannot target another reversal :: reversal needs a posted non-reversal original
+PASS rejected     - a reversal that does not mirror the original is rejected :: reversal must mirror original postings exactly
+PASS rejected     - a reversal with a different effective date is rejected :: reversal must keep the original effective date
+PASS rejected     - linked refund cannot be dated before the purchase :: linked refund cannot be dated before the purchase
+PASS accepted     - linked refund of 30 against Food 60 is accepted
+PASS accepted     - linked refund of 40 against Transport 40 is accepted
+PASS rejected     - refund exceeding the Food category remainder is rejected even when Transport was unused :: linked refund exceeds the remaining amount for that purchase category
+PASS rejected     - a second Transport refund of 1 is rejected after Transport was fully refunded :: linked refund exceeds the remaining amount for that purchase category
+PASS rejected     - refund against a category not present on the purchase is rejected :: linked refund exceeds the remaining amount for that purchase category
+PASS accepted     - partial card refund of 1,000 is accepted
+PASS rejected     - linked refund in a different currency is rejected :: linked refund must use the purchase currency
+PASS rejected     - purchase with an unreversed linked refund cannot be reversed :: reverse linked refunds first
+PASS accepted     - reverse the 1,000 linked refund
+PASS accepted     - card purchase can be refunded again after the old linked refund is reversed
+PASS accepted     - unlinked refund needs only a receiving account and an expense category
+PASS rejected     - unlinked refund without an expense category is rejected :: refund account postings must be positive
+PASS accepted     - reverse Food 30 refund
+PASS accepted     - replacement linked refund for Food remainder 60 after reversal
+PASS accepted     - reverse the seed cash expense so it cannot later be refunded
+PASS rejected     - linked refund of a reversed purchase is rejected :: cannot refund a reversed purchase
+PASS accepted     - correction posts reversal and same-type replacement atomically
+PASS rejected     - corrected original cannot be reversed again :: transaction has already been reversed
+PASS rejected     - correction replacement must keep the original transaction type :: correction replacement must keep the original transaction type
+PASS rejected     - a correction cannot reference a reversal as its original :: insert or update on table "corrections" violates foreign key constraint "corrections_rever
+PASS rejected     - correction replacement cannot itself be a reversal :: new row for relation "transactions" violates check constraint "transactions_correction_rol
+PASS accepted     - app_user can create an account; its ledger account is auto-created
+PASS rejected     - a second ledger account for an account is rejected :: duplicate key value violates unique constraint "ledger_per_account"
+PASS rejected     - account type cannot change once its ledger exists :: account type and currency are fixed once a ledger account exists
+PASS rejected     - account currency cannot change once its ledger exists :: account type and currency are fixed once a ledger account exists
+PASS rejected     - bank withdrawal fee cannot exceed currency decimal places :: withdrawal fee has too many decimal places for LKR
+PASS rejected     - card due day must be 1 to 31 :: new row for relation "accounts" violates check constraint "accounts_due_day_check"
+PASS accepted     - unused account can be deleted by its owner
+PASS rejected     - used account cannot be deleted :: account with postings cannot be deleted
+PASS rejected     - account with a non-zero balance cannot be archived :: account can be archived only at a zero balance
+PASS accepted     - card account may omit credit limit and due day
+PASS rejected     - non-card account cannot carry a credit limit or due day :: new row for relation "accounts" violates check constraint "accounts_card_fields"
+PASS accepted     - zero-balance account can be archived
+PASS rejected     - archived account rejects postings :: posting to an archived account
+PASS accepted     - archived zero-balance account can be unarchived
+PASS accepted     - unarchived account accepts a posting
+PASS rejected     - a parent category with active children cannot be archived :: archive subcategories before archiving their parent
+PASS accepted     - archive a subcategory
+PASS rejected     - a subcategory cannot be unarchived under an archived parent :: cannot unarchive a subcategory under an archived parent
+PASS rejected     - a category with a ledger account cannot be deleted :: only an unused category can be deleted; archive it instead
+PASS accepted     - budget on Old category is created before archive
+PASS accepted     - archive category Old with no active children
+PASS rejected     - new posting to an archived category is rejected :: posting to an archived category
+PASS rejected     - new budget for an archived category is rejected :: a budget for an archived category is read-only
+PASS rejected     - existing budget for an archived category is read-only :: a budget for an archived category is read-only
+PASS accepted     - linked refund may still post against an archived original category
+PASS rejected     - category kind cannot change when it has a budget :: category kind is fixed once used, budgeted or with children
+PASS rejected     - category cycle is rejected :: cannot place an active category under an archived parent
+PASS rejected     - subcategory must have the same kind as its parent :: subcategory must have the same kind as its parent
+PASS accepted     - tag a posted transaction before archiving the tag
+PASS accepted     - archive a used tag
+PASS rejected     - an archived tag cannot be attached to a new draft :: cannot attach an archived tag
+PASS rejected     - a used tag cannot be renamed :: a used tag cannot be renamed
+PASS rejected     - a used tag cannot be deleted :: a used tag can be archived but not deleted
+PASS accepted     - unused tag can be deleted
+PASS rejected     - tags on a posted transaction cannot be changed :: tags on a posted transaction are immutable
+PASS rejected     - duplicate overall budget for a month is rejected :: duplicate key value violates unique constraint "one_budget"
+PASS rejected     - budget on an income category is rejected :: budgets apply to expense categories
+PASS rejected     - budget with too many decimal places is rejected :: budget limit has too many decimal places for LKR
+PASS rejected     - budget limit must be positive :: new row for relation "budgets" violates check constraint "budgets_limit_amount_check"
+PASS accepted     - manual USD/LKR rate for Alice
+PASS accepted     - manual USD/LKR rate for Bob
+PASS accepted     - global fetched USD/LKR rate
+PASS rejected     - duplicate manual rate for same user, pair and date is rejected :: duplicate key value violates unique constraint "exchange_rates_manual_key"
+PASS rejected     - rate base and quote must differ :: new row for relation "exchange_rates" violates check constraint "exchange_rates_pair"
+PASS rejected     - rate must be positive :: new row for relation "exchange_rates" violates check constraint "exchange_rates_rate_check
+PASS rejected     - manual rate without a user is rejected :: new row for relation "exchange_rates" violates check constraint "exchange_rates_manual_own
+PASS rejected     - fetched rate with a user is rejected :: new row for relation "exchange_rates" violates check constraint "exchange_rates_manual_own
+PASS accepted     - app_user sees global rates plus own manual, never another user manual
+PASS rejected     - app_user cannot insert a fetched global rate :: new row violates row-level security policy for table "exchange_rates"
+PASS accepted     - idempotency key is scoped: same key in two scopes is allowed
+PASS rejected     - duplicate idempotency key in the same scope is rejected :: duplicate key value violates unique constraint "idempotency_keys_pkey"
+PASS accepted     - a 204 idempotency response stores a null body
+PASS rejected     - a 204 idempotency response rejects a body :: new row for relation "idempotency_keys" violates check constraint "idempotency_keys_check"
+PASS rejected     - a non-204 idempotency response requires an object body :: new row for relation "idempotency_keys" violates check constraint "idempotency_keys_check"
+PASS accepted     - app_user may delete an expired idempotency key before reuse
+PASS accepted     - transactions have no permanent idempotency columns
+PASS accepted     - audit event with allowed keys and scalar values
+PASS rejected     - audit metadata key outside allowlist is rejected :: audit metadata key or value is not allowed
+PASS rejected     - audit metadata nested object is rejected :: audit metadata key or value is not allowed
+PASS rejected     - audit metadata string over 100 characters is rejected :: audit metadata key or value is not allowed
+PASS rejected     - audit action/target pair must be registered :: insert or update on table "audit_events" violates foreign key constraint "audit_events_typ
+PASS rejected     - audit rows cannot be updated even by direct SQL :: audit events are append-only
+PASS rejected     - audit rows cannot be deleted by ordinary SQL :: audit events are append-only
+PASS accepted     - starter currencies are seeded
+PASS rejected     - app_user cannot create a built-in category directly :: built-in categories are created only by signup seeding
+PASS rejected     - app_user cannot call the signup seeding function :: permission denied for function seed_builtin_categories
+PASS accepted     - app_auth seeds the 15 built-in categories atomically for a new user
+PASS accepted     - signup seeding is idempotent
+PASS rejected     - built-in Bank charges cannot be renamed :: built-in categories cannot be renamed, archived, reparented or changed
+PASS rejected     - built-in Bank charges cannot be archived :: built-in categories cannot be renamed, archived, reparented or changed
+PASS rejected     - built-in Bank charges cannot be reparented :: built-in categories cannot be renamed, archived, reparented or changed
+PASS rejected     - built-in Bank charges cannot be deleted :: built-in categories cannot be deleted
+PASS accepted     - built-in categories in another user are hidden by RLS
+PASS accepted     - app_auth can submit a privacy request
+PASS rejected     - app_user cannot insert a privacy request :: permission denied for table privacy_requests
+PASS rejected     - privacy requests cannot be updated :: privacy requests are immutable
+PASS rejected     - an unexpired privacy request cannot be purged :: only lifecycle_worker may purge an expired privacy request
+PASS accepted     - lifecycle_worker purges an expired privacy request
+PASS accepted     - trusted device insert
+PASS rejected     - session expiry after absolute expiry is rejected :: new row for relation "sessions" violates check constraint "sessions_expiry_order"
+PASS accepted     - device reset request created
+PASS rejected     - second pending device reset for user is rejected :: duplicate key value violates unique constraint "one_open_device_reset"
+PASS rejected     - device reset cannot complete before 48 hours :: device reset cannot complete before 48 hours
+PASS rejected     - device reset cannot be cancelled by a session created after the request :: only a session created before the request may cancel
+PASS accepted     - device reset can be cancelled by a pre-existing reauthenticated session
+PASS accepted     - device reset created in a past-eligible window
+PASS accepted     - device reset completes after the wait
+PASS accepted     - expired device reset request can be created for expiry test
+PASS accepted     - expired request can move to EXPIRED
+PASS rejected     - expired request cannot complete :: closed device reset cannot change
+PASS accepted     - RLS: Alice sees her own accounts and no Bob account
+PASS accepted     - RLS: Alice cannot see or update Bob rows
+PASS rejected     - RLS: Alice cannot insert a row for Bob :: new row violates row-level security policy for table "accounts"
+PASS rejected     - RLS: Alice cannot read audit history :: permission denied for table audit_events
+PASS rejected     - RLS: Alice cannot read erasure jobs :: permission denied for table erasure_jobs
+PASS rejected     - RLS: Alice cannot use sequence or TRUNCATE privileges to bypass :: permission denied for table accounts
+PASS accepted     - RLS: app_user may insert an audit event only for itself
+PASS rejected     - RLS: app_user cannot insert an audit event naming Bob as actor :: new row violates row-level security policy for table "audit_events"
+PASS rejected     - RLS: app_user cannot change its own password hash through generic settings access :: permission denied for table users
+PASS accepted     - app_auth can look up identities but has no ledger table access
+PASS accepted     - app_user can update its own settings
+PASS rejected     - app_user cannot request deletion because security fields belong to app_auth :: permission denied for table users
+PASS accepted     - app_auth can request deletion with paired fields 30 days apart
+PASS rejected     - deletion fields must be cleared together :: new row for relation "users" violates check constraint "users_deletion_pair"
+PASS rejected     - a pending deletion request cannot be moved :: a deletion request is fixed until it is cancelled
+PASS rejected     - app_auth cannot clear deletion fields after the effective time :: deletion grace period has ended
+PASS accepted     - app_auth can cancel its own deletion before the effective time
+PASS accepted     - lifecycle_worker can lock a due user row FOR UPDATE
+PASS rejected     - lifecycle_worker cannot modify deletion fields even with the locking privilege :: lifecycle_worker may lock but not modify user rows
+PASS accepted     - lifecycle_worker can insert a JOURNAL_PENDING erasure job for the due user
+PASS rejected     - audit_maintenance cannot delete an audit row younger than 12 months :: audit events are append-only
+PASS accepted     - audit_maintenance can delete audit rows older than 12 months
+PASS rejected     - app_user cannot execute the erasure function :: permission denied for function erase_user_data
+PASS accepted     - eraser erases a journaled profile, marks the job DB_ERASED and scrubs audit identity
+PASS rejected     - erasure cannot run twice or without a JOURNALED job :: erasure requires a JOURNALED erasure job
+PASS rejected     - eraser may only null audit identity columns, not rewrite the action :: permission denied for table audit_events
+PASS accepted     - erasure job advances to COMPLETE after journal acknowledgement
+PASS rejected     - erasure job cannot skip the journaled state :: invalid erasure job transition
+PASS rejected     - an erasure job cannot be deleted by the owner/admin connection :: only lifecycle_worker may purge a completed erasure job older than 35 days
+PASS accepted     - lifecycle_worker can purge a COMPLETE job only after 35 days
+PASS rejected     - lifecycle_worker cannot purge a completed job younger than 35 days :: only lifecycle_worker may purge a completed erasure job older than 35 days
+PASS accepted     - RLS: sessions are private per user
+
+RESULT passed=187 failed=0

@@ -3,7 +3,7 @@
 // Requires a real PostgreSQL 16 server and an EMPTY database. It is deliberately separate
 // from run.js: run.js runs the single-connection 187-assertion suite, while this file
 // opens two or more connections and makes them block on each other's row locks so the
-// races named in 06-Implementation-Plan.md section M0 are actually exercised.
+// races named in docs/planning/06-Implementation-Plan.md section M0 are actually exercised.
 //
 //   DATABASE_URL=postgres://postgres:seer@127.0.0.1:55432/seer_conc \
 //     node schema/tests/concurrency.js

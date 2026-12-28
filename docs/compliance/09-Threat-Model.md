@@ -6,7 +6,7 @@
 
 ## 1. Scope, assets and actors
 
-**Scope:** the Seer web application, API, worker, PostgreSQL database, backups/PITR, WORM erasure journal, logs/telemetry, and the browser-facing security model described in `03-System-Architecture.md` and `08-Security-and-Testing-Strategy.md`. It covers threats to personal data and ledger integrity, and privacy-compliance risks identified in the V0.2 documents.
+**Scope:** the Seer web application, API, worker, PostgreSQL database, backups/PITR, WORM erasure journal, logs/telemetry, and the browser-facing security model described in `docs/planning/03-System-Architecture.md` and `docs/planning/08-Security-and-Testing-Strategy.md`. It covers threats to personal data and ledger integrity, and privacy-compliance risks identified in the V0.2 documents.
 
 **Assets (from `08` §2.1):**
 

@@ -14,7 +14,7 @@ This document covers:
 4. provisional transfer risk assessments for the Singapore hosting/processor setup;
 5. verification of Gazette Extraordinary No. 2498/16 and related PDPA commencement status as at 28 December 2026.
 
-Related records: `10-Data-Map-and-Retention.md` (data categories, regions, retention), `11-DPMP-Records.md` (ROPA, breach runbook, DPO assessment), `12-Privacy-Notice-Draft-v0.1.md` (notice wording and contact channel), `09-Threat-Model.md` (threats TM-13, TM-14, TM-15, TM-17, TM-24).
+Related records: `docs/compliance/10-Data-Map-and-Retention.md` (data categories, regions, retention), `docs/compliance/11-DPMP-Records.md` (ROPA, breach runbook, DPO assessment), `docs/compliance/12-Privacy-Notice-Draft-v0.1.md` (notice wording and contact channel), `docs/compliance/09-Threat-Model.md` (threats TM-13, TM-14, TM-15, TM-17, TM-24).
 
 ## 2. Recipient and processor register (status at 28 December 2026)
 

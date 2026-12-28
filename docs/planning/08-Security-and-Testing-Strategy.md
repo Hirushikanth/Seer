@@ -2,7 +2,7 @@
 
 Hirushikanth Vidyanandan · V0.2 plan · 27 December 2026
 
-This is the V0.2 security and testing plan, aligned with the accepted V0.2 documents (`01`–`07`) and the schema design. It describes how the implementation will be verified. This is planning only: no application code or application-level test code is being built under this document. The schema validation harness in `../schema/tests` exists as design evidence: `run.js` passes 187/187 assertions on PGlite 0.6.4 and PostgreSQL 16.16, and `concurrency.js` passes 16/16 on PostgreSQL 16.16. The application, API, E2E, security, load and operational tests below are planned until implementation.
+This is the V0.2 security and testing plan, aligned with the accepted V0.2 documents (`01`–`07`) and the schema design. It describes how the implementation will be verified. This is planning only: no application code or application-level test code is being built under this document. The schema validation harness in `../../schema/tests` exists as design evidence: `run.js` passes 187/187 assertions on PGlite 0.6.4 and PostgreSQL 16.16, and `concurrency.js` passes 16/16 on PostgreSQL 16.16. The application, API, E2E, security, load and operational tests below are planned until implementation.
 
 ## 1. Goals and principles
 
@@ -108,13 +108,13 @@ Generate ISO-01 from an ownership manifest derived from the OpenAPI operations, 
 |---|---|---|---|
 | Static | TypeScript strict, ESLint, Semgrep | Every push | Forbid `$queryRawUnsafe`, `$executeRawUnsafe`, `Prisma.raw` with untrusted input and unsafe role concatenation |
 | Unit | Jest (API), Vitest (web), fast-check | Every push | Pure rules |
-| Database | `../schema/tests/run.js` and `concurrency.js` | Every push | Triggers, roles, RLS, races |
+| Database | `../../schema/tests/run.js` and `concurrency.js` | Every push | Triggers, roles, RLS, races |
 | Integration | Jest, Testcontainers with PostgreSQL 16 | Every push | Services with a real database |
 | API | Supertest (every pull request); Schemathesis nightly on a disposable environment | Pull request / nightly | Contract, auth, errors |
 | E2E | Playwright, axe-core | Pull request (smoke), nightly (all) | User journeys |
 | Security and load | Semgrep, gitleaks, OSV-Scanner, OWASP ZAP, k6 | Scheduled and before release | Weaknesses and limits |
 
-Never mock the database for ledger or isolation tests. Do not use SQLite or PGlite as release evidence. The schema and concurrency suites need separate fresh PostgreSQL 16 containers or clusters because the five role names are cluster-wide. CI does not exist yet; setting it up is an M0 task under `06-Implementation-Plan.md`.
+Never mock the database for ledger or isolation tests. Do not use SQLite or PGlite as release evidence. The schema and concurrency suites need separate fresh PostgreSQL 16 containers or clusters because the five role names are cluster-wide. CI does not exist yet; setting it up is an M0 task under `docs/planning/06-Implementation-Plan.md`.
 
 ### 5.1 Unit tests
 
@@ -142,7 +142,7 @@ The schema validation harness already covers the V0.2 design (187 assertions; 16
 | DB-03 | P0 | Sign-up seeds categories atomically and idempotently | Succeeds as `app_auth`; only 15 built-ins exist after a retry | `seed_builtin_categories(uuid)` and its tests are already fixed and passing; add application-level transaction/failure tests |
 | DB-04 | P0 | Card without credit limit or due day | Accepted; both fields are optional for CARD | Fixed in the V0.2 schema and covered by `run.js`; add API/DTO tests |
 | DB-05 | P1 | Refund dated before its purchase | Rejected with `SE077` / `REFUND_BEFORE_PURCHASE` | Fixed in the V0.2 schema and covered by `run.js`; add API test |
-| DB-06 | P0 | Application role reaches rate-limit counters | `app_user` is denied; request-path access is through `app_auth` only; `lifecycle_worker` has its configured retention access | Design is defined in `04-Database-Design.md` section 4; add an explicit grant/RLS assertion if not already isolated in the suite |
+| DB-06 | P0 | Application role reaches rate-limit counters | `app_user` is denied; request-path access is through `app_auth` only; `lifecycle_worker` has its configured retention access | Design is defined in `docs/planning/04-Database-Design.md` section 4; add an explicit grant/RLS assertion if not already isolated in the suite |
 
 Integration tests also force a failure at each step of a correction, sign-up and password change, and assert that nothing was saved. Add controlled-clock tests for lazy expiry (sessions, devices, reset requests, drafts, idempotency keys), the 90-day draft TTL, privacy-request retention, retention purges and deletion/erasure handoff. Pair application-level race tests with the existing schema races: two linked refunds, two reversals, correction versus reversal, posting versus archive, duplicate idempotency key, simultaneous device-reset completion, erasure claim versus cancellation and journal acknowledgement versus purge.
 

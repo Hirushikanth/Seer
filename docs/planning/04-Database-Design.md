@@ -4,10 +4,10 @@ Hirushikanth Vidyanandan · V0.2 · 27 December 2026
 
 V0.2 replaces V0.1. It is written from the corrected DDL in Appendix A and from actual test runs, not from intended behaviour. The validation status is part of the design:
 
-- `../schema/tests/run.js` loads the DDL in Appendix A and runs **187 assertions**. On **PGlite 0.6.4 (PostgreSQL 19.0 WASM)** it passes **187/187** (75 accepted flows, 112 expected rejections), saved in `../schema/tests/test-output.txt`.
-- On **PostgreSQL 16.16** (official `postgres:16` Docker image, Linux aarch64), the same `run.js` with `DATABASE_URL` set passes **187/187**, saved in `../schema/tests/test-output-pg16.txt`.
-- The multi-session suite `../schema/tests/concurrency.js` passes **16/16** on **PostgreSQL 16.16**, saved in `../schema/tests/test-output-pg16-concurrency.txt`.
-- The PostgreSQL 16 runs were executed locally on 27 December 2026, not in CI (there is no git repository or CI pipeline yet). A pinned `postgres:16` CI job that loads the schema and runs both suites on every change is still a release gate (section 7 and `06-Implementation-Plan.md`). Neither suite covers application behaviour, the WORM bucket, backups or restore.
+- `../../schema/tests/run.js` loads the DDL in Appendix A and runs **187 assertions**. On **PGlite 0.6.4 (PostgreSQL 19.0 WASM)** it passes **187/187** (75 accepted flows, 112 expected rejections), saved in `../../schema/tests/test-output.txt`.
+- On **PostgreSQL 16.16** (official `postgres:16` Docker image, Linux aarch64), the same `run.js` with `DATABASE_URL` set passes **187/187**, saved in `../../schema/tests/test-output-pg16.txt`.
+- The multi-session suite `../../schema/tests/concurrency.js` passes **16/16** on **PostgreSQL 16.16**, saved in `../../schema/tests/test-output-pg16-concurrency.txt`.
+- The PostgreSQL 16 runs were executed locally on 27 December 2026, not in CI (there is no git repository or CI pipeline yet). A pinned `postgres:16` CI job that loads the schema and runs both suites on every change is still a release gate (section 7 and `docs/planning/06-Implementation-Plan.md`). Neither suite covers application behaviour, the WORM bucket, backups or restore.
 - The schema is plain DDL with no PostgreSQL 17+-only syntax; it has now loaded and run on PostgreSQL 16.16 itself.
 
 ## 1. Conventions
@@ -116,7 +116,7 @@ erDiagram
 | Table | Columns and key rules |
 |---|---|
 | `audit_metadata_keys` | `key` PK matching `^[a-z_]+$`. Seeded with `reason_code`, `scope`, `result_code`, `rate_limit_scope`, `privacy_notice_version`, `method`, `count` |
-| `audit_event_types` | `(action, target_type)` PK. `action` matches `^[a-z][a-z0-9_.-]{2,63}$`; `target_type` matches `^[a-z][a-z0-9_.-]{2,39}$`. Seeded with every action used by the application (listed in `03-System-Architecture.md` section 7.6, including `privacy.request.submit` on `privacy_request`) |
+| `audit_event_types` | `(action, target_type)` PK. `action` matches `^[a-z][a-z0-9_.-]{2,63}$`; `target_type` matches `^[a-z][a-z0-9_.-]{2,39}$`. Seeded with every action used by the application (listed in `docs/planning/03-System-Architecture.md` section 7.6, including `privacy.request.submit` on `privacy_request`) |
 | `audit_events` | `id` (identity), `actor_id` (uuid, nullable), `action`, `target_type`, `target_id` (uuid, nullable), `outcome` (SUCCESS/FAILURE/DENIED), `request_id`, `address_hash` (bytea), `metadata` (JSON object, at most 2 KB), `occurred_at`. Composite FK `(action, target_type)` to `audit_event_types`. `actor_id`/`target_id` are deliberately not foreign keys, so audit survives erasure. Index `occurred_at` |
 | `privacy_requests` | `id`, `contact` (1–200), `message` (1–4000), `created_at`, `expires_at` (`created_at + 12 months`). Not user-owned and no FK to `users`. Forced RLS with no policies; insert only by `app_auth`; select/delete only by `lifecycle_worker` (delete only once expired); immutable; index `expires_at` |
 | `erasure_jobs` | `user_id` PK (no FK to `users`), `state` (JOURNAL_PENDING/JOURNALED/DB_ERASED/COMPLETE), `requested_at`, `journal_written_at`, `journal_version` (1–200), `erased_at`, `journal_acked_at`, `attempts >= 0`, `last_error`, `updated_at`. State CHECK constraints require journal written and version in JOURNALED or later, `erased_at` in DB_ERASED or later, and `journal_acked_at` exactly in COMPLETE. Index `(state, updated_at)` |
@@ -344,10 +344,10 @@ If any step fails, the whole transaction rolls back: the profile remains and the
 
 ### 5.12 Jobs, privacy requests and draft/attempt retention
 
-- `job_runs` stores one row per `(job_name, run_key)` with heartbeat, attempts, status and error. The schema does not implement locking; the worker uses `pg_try_advisory_xact_lock` for singleton jobs and `FOR UPDATE SKIP LOCKED` row claims for per-user jobs, as described in `03-System-Architecture.md` section 9.1. Heartbeat older than 15 minutes makes a RUNNING row eligible for a new attempt by the next worker; `attempts` is incremented and `finished_at` remains NULL until a run finishes.
+- `job_runs` stores one row per `(job_name, run_key)` with heartbeat, attempts, status and error. The schema does not implement locking; the worker uses `pg_try_advisory_xact_lock` for singleton jobs and `FOR UPDATE SKIP LOCKED` row claims for per-user jobs, as described in `docs/planning/03-System-Architecture.md` section 9.1. Heartbeat older than 15 minutes makes a RUNNING row eligible for a new attempt by the next worker; `attempts` is incremented and `finished_at` remains NULL until a run finishes.
 - `privacy_requests`: constraints require `contact` 1–200 and `message` 1–4000 characters, and `expires_at = created_at + 12 months`. The table has forced RLS with no policies, so only BYPASSRLS roles with explicit grants reach it. `app_auth` has INSERT only. `guard_privacy_request` rejects every UPDATE (`SE132`) and every DELETE unless `current_user = 'lifecycle_worker'` and `expires_at <= clock_timestamp()` (`SE133`). `eraser` has no SELECT. The worker purges expired requests after 12 months.
 - `transaction_drafts` has `updated_at` indexed for the 90-day idle purge performed by `lifecycle_worker`.
-- `sign_in_attempt_buckets` indexes `last_failed_at`; `recovery_code_attempts` indexes both hash columns; `idempotency_keys` indexes `expires_at`; `privacy_requests` indexes `expires_at`; `sessions`, `trusted_devices`, `device_reset_requests` have expiry indexes; `audit_events` indexes `occurred_at`. Purge schedules are in `03-System-Architecture.md` section 9.1 and the PRD retention table.
+- `sign_in_attempt_buckets` indexes `last_failed_at`; `recovery_code_attempts` indexes both hash columns; `idempotency_keys` indexes `expires_at`; `privacy_requests` indexes `expires_at`; `sessions`, `trusted_devices`, `device_reset_requests` have expiry indexes; `audit_events` indexes `occurred_at`. Purge schedules are in `docs/planning/03-System-Architecture.md` section 9.1 and the PRD retention table.
 - Every trigger `RAISE EXCEPTION` carries a stable unique SQLSTATE from `SE001` to `SE136` for deterministic API error mapping; check constraints keep PostgreSQL's default class and are identified by their named constraints.
 
 ### 5.13 Rules owned by the application, not the database
@@ -366,7 +366,7 @@ The DDL does **not** verify or enforce:
 - the stored cross-currency effective-rate formula (`amount received / (amount sent - fee)` rounded half-up to 10 places);
 - the reporting/valuation queries and rounding of converted totals (section 6 shows the SQL shapes; they are implemented in the Reporting/Budgeting modules);
 - job scheduling, advisory-lock acquisition, journal object writes/read-back and external WORM retention;
-- the deletion scan query and its multi-session race with cancellation: `guard_user` prevents cancelling after the effective time and `lifecycle_worker` can lock a due row `FOR UPDATE`, but the worker code must use that lock and insert the job only when the row is still due; `../schema/tests/concurrency.js` exercises the lock-then-insert vs cancel race, the rollback variant, the cancel-before-grace variant and two workers scanning one due row on PostgreSQL 16 (section 7.4); the application worker still has to be implemented and tested against these rules;
+- the deletion scan query and its multi-session race with cancellation: `guard_user` prevents cancelling after the effective time and `lifecycle_worker` can lock a due row `FOR UPDATE`, but the worker code must use that lock and insert the job only when the row is still due; `../../schema/tests/concurrency.js` exercises the lock-then-insert vs cancel race, the rollback variant, the cancel-before-grace variant and two workers scanning one due row on PostgreSQL 16 (section 7.4); the application worker still has to be implemented and tested against these rules;
 - the allow-list of draft payload fields (payload is a JSON object of at most 16 KB; the API schema validates it and re-validates on posting);
 - the retention purge schedules and one-run erasure sequence on infrequent schedules (the database only indexes the columns and restricts audit/job/privacy deletion);
 - the daily/weekly/monthly reporting windows, the 90-day draft expiry computation (`updated_at + 90 days`), and the 48-hour/7-day reset windows as displayed values (the database computes and checks the reset window timestamps).
@@ -443,7 +443,7 @@ ORDER BY t.effective_date DESC, t.posted_at DESC, t.id DESC
 LIMIT $9;
 ```
 
-where the API binds `$5` after NFC normalization, trimming and escaping `\`, `%` and `_`; the query wraps the bound literal in `%...%` for `ILIKE ... ESCAPE '\'`. This snippet shows the payee and notes match only; the full search contract in `03-System-Architecture.md` section 6.4 also matches category and tag names (with the same escaped pattern) and adds account, category-tree, tag, currency and amount-range filters by joining `ledger_accounts`, `postings`, `categories` and `transaction_tags`. The API validates `limit` (1–100) and rejects invalid cursors or date bounds.
+where the API binds `$5` after NFC normalization, trimming and escaping `\`, `%` and `_`; the query wraps the bound literal in `%...%` for `ILIKE ... ESCAPE '\'`. This snippet shows the payee and notes match only; the full search contract in `docs/planning/03-System-Architecture.md` section 6.4 also matches category and tag names (with the same escaped pattern) and adds account, category-tree, tag, currency and amount-range filters by joining `ledger_accounts`, `postings`, `categories` and `transaction_tags`. The API validates `limit` (1–100) and rejects invalid cursors or date bounds.
 
 Indexes and unique constraints present in Appendix A (beyond ordinary primary keys):
 
@@ -474,7 +474,7 @@ Indexes and unique constraints present in Appendix A (beyond ordinary primary ke
 
 ### 6.1 Idempotency protocol
 
-The 28 starred operations in `07-API-Contract.md` require `Idempotency-Key`. Scope is the server-owned operation name and the request hash covers method, path and canonical body. `idempotency_keys` is checked **first** under `app_user`, before any business work. A matching unexpired row returns its stored status and body (with no body for a 204 row, whose `response_body` is NULL) and `Idempotency-Replayed: true`; a different `request_hash` returns 409 Conflict. An expired row is ignored and deleted before reuse. Otherwise the key row is written as the last statement of the business transaction. A concurrent duplicate fails the primary key, rolling back the duplicate's business work; the API then reads the committed row and compares `request_hash`. If the transaction fails for any other reason, it looks the key up once more before returning the error, since a concurrent duplicate may have won. Rows expire after 7 days and are purged by `lifecycle_worker`. `resource_id` holds the created or affected resource (for a correction, the correction ID; the response body carries both resulting transaction IDs). The same key string may be used in another scope (for example `transactions.create` and `budgets.create`) because scope is part of the key. Profile deletion, public, auth and security-credential endpoints require no key.
+The 28 starred operations in `docs/planning/07-API-Contract.md` require `Idempotency-Key`. Scope is the server-owned operation name and the request hash covers method, path and canonical body. `idempotency_keys` is checked **first** under `app_user`, before any business work. A matching unexpired row returns its stored status and body (with no body for a 204 row, whose `response_body` is NULL) and `Idempotency-Replayed: true`; a different `request_hash` returns 409 Conflict. An expired row is ignored and deleted before reuse. Otherwise the key row is written as the last statement of the business transaction. A concurrent duplicate fails the primary key, rolling back the duplicate's business work; the API then reads the committed row and compares `request_hash`. If the transaction fails for any other reason, it looks the key up once more before returning the error, since a concurrent duplicate may have won. Rows expire after 7 days and are purged by `lifecycle_worker`. `resource_id` holds the created or affected resource (for a correction, the correction ID; the response body carries both resulting transaction IDs). The same key string may be used in another scope (for example `transactions.create` and `budgets.create`) because scope is part of the key. Profile deletion, public, auth and security-credential endpoints require no key.
 
 ## 7. Deletion, retention, migrations and tests
 
@@ -503,7 +503,7 @@ The 28 starred operations in `07-API-Contract.md` require `Idempotency-Key`. Sco
 
 ### 7.3 Migrations
 
-Prisma manages application models and straightforward tables; hand-written SQL migrations must add and version the DDL that Prisma's schema language cannot express: composite ownership foreign keys, deferred constraints and the deferred `corrections_validate` trigger, functions and triggers, partial and `NULLS NOT DISTINCT` unique indexes, RLS policies and role grants. The combined schema is `../schema/seer-v0.2.sql` (Appendix A), in three commented parts: tables, trigger functions, and roles/RLS with the erasure function. Any change to a trigger, constraint, function or policy requires the full suite below plus the PostgreSQL 16 CI run and a security review of grants.
+Prisma manages application models and straightforward tables; hand-written SQL migrations must add and version the DDL that Prisma's schema language cannot express: composite ownership foreign keys, deferred constraints and the deferred `corrections_validate` trigger, functions and triggers, partial and `NULLS NOT DISTINCT` unique indexes, RLS policies and role grants. The combined schema is `../../schema/seer-v0.2.sql` (Appendix A), in three commented parts: tables, trigger functions, and roles/RLS with the erasure function. Any change to a trigger, constraint, function or policy requires the full suite below plus the PostgreSQL 16 CI run and a security review of grants.
 
 ### 7.4 Tests: what was actually executed
 
@@ -511,16 +511,16 @@ Executed locally on 27 December 2026.
 
 **Single-connection suite (PGlite and PostgreSQL 16).**
 
-- Harness: `../schema/tests/run.js` loads `../schema/seer-v0.2.sql` and runs 187 assertions, using transactions and `SET ROLE` + `SET app.user_id` for role/RLS checks. Without `DATABASE_URL` it runs in PGlite; with `DATABASE_URL` it runs the identical assertions through `pg` against the target server.
-- PGlite 0.6.4 (`PostgreSQL 19.0 (PGlite 0.6.4) on wasm32-unknown-emscripten`): **187 passed, 0 failed** — 75 accepted flows, 112 expected rejections. Output: `../schema/tests/test-output.txt`.
-- PostgreSQL 16.16 (official `postgres:16` Docker image, Debian, aarch64, run locally with Docker Desktop): **187 passed, 0 failed** — the same 75 accepted flows and 112 rejections. Output: `../schema/tests/test-output-pg16.txt`.
+- Harness: `../../schema/tests/run.js` loads `../../schema/seer-v0.2.sql` and runs 187 assertions, using transactions and `SET ROLE` + `SET app.user_id` for role/RLS checks. Without `DATABASE_URL` it runs in PGlite; with `DATABASE_URL` it runs the identical assertions through `pg` against the target server.
+- PGlite 0.6.4 (`PostgreSQL 19.0 (PGlite 0.6.4) on wasm32-unknown-emscripten`): **187 passed, 0 failed** — 75 accepted flows, 112 expected rejections. Output: `../../schema/tests/test-output.txt`.
+- PostgreSQL 16.16 (official `postgres:16` Docker image, Debian, aarch64, run locally with Docker Desktop): **187 passed, 0 failed** — the same 75 accepted flows and 112 rejections. Output: `../../schema/tests/test-output-pg16.txt`.
 - Each suite loads the schema into an empty database. Role names are cluster-wide, so the two suites run in separate fresh `postgres:16` containers/clusters; two databases in one cluster cannot both execute `CREATE ROLE`.
-- Local rerun helper: `../schema/tests/run-pg16-docker.sh [all|schema|concurrency]` starts a fresh `postgres:16` container per suite, runs it with `DATABASE_URL`, and removes the container afterwards. `../schema/package.json` lists `@electric-sql/pglite` and `pg` with scripts `test` (PGlite), `test:pg` (PostgreSQL via `DATABASE_URL`) and `test:concurrency`.
+- Local rerun helper: `../../schema/tests/run-pg16-docker.sh [all|schema|concurrency]` starts a fresh `postgres:16` container per suite, runs it with `DATABASE_URL`, and removes the container afterwards. `../../schema/package.json` lists `@electric-sql/pglite` and `pg` with scripts `test` (PGlite), `test:pg` (PostgreSQL via `DATABASE_URL`) and `test:concurrency`.
 
 **Multi-session concurrency and isolation suite (PostgreSQL 16 only).**
 
-- Harness: `../schema/tests/concurrency.js` (requires `DATABASE_URL` and an empty database; loads the schema itself). It opens two or three connections and polls `pg_stat_activity` until one backend is actually blocked on a lock before releasing the other, so each race is deterministic rather than timing-based.
-- Result on PostgreSQL 16.16: **16 passed, 0 failed**. Output: `../schema/tests/test-output-pg16-concurrency.txt`.
+- Harness: `../../schema/tests/concurrency.js` (requires `DATABASE_URL` and an empty database; loads the schema itself). It opens two or three connections and polls `pg_stat_activity` until one backend is actually blocked on a lock before releasing the other, so each race is deterministic rather than timing-based.
+- Result on PostgreSQL 16.16: **16 passed, 0 failed**. Output: `../../schema/tests/test-output-pg16-concurrency.txt`.
 - Checks exercised:
   1. Two simultaneous posted reversals of one expense: one commits; the other is rejected (guard and/or `one_reversal` unique index).
   2. Two simultaneous linked refunds of 600 each on a 1000 purchase: one commits; the other is rejected by the per-category remaining-amount cap after waiting on the original's `FOR UPDATE` lock.
@@ -567,7 +567,7 @@ Every rule in sections 4 and 5 needs a test that tries to break it, plus valid-f
 
 ## Appendix A: Core DDL
 
-The appendix below is the exact SQL file loaded by `../schema/tests/run.js` (`../schema/seer-v0.2.sql`) at the time of the 187/187 local runs on PGlite and PostgreSQL 16.16, in three parts: tables, triggers, roles/RLS. The schema was not changed by the PostgreSQL 16 verification.
+The appendix below is the exact SQL file loaded by `../../schema/tests/run.js` (`../../schema/seer-v0.2.sql`) at the time of the 187/187 local runs on PGlite and PostgreSQL 16.16, in three parts: tables, triggers, roles/RLS. The schema was not changed by the PostgreSQL 16 verification.
 
 ```sql
 -- Seer V0.2 core schema (tables; roles/RLS in part3)

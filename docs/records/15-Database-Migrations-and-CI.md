@@ -2,8 +2,8 @@
 
 Implementation record for the M0 database-and-CI lane · 28 December 2026
 
-This is a non-planning document. It records how the accepted database design (`04-Database-Design.md`,
-`08-Security-and-Testing-Strategy.md`) is implemented by the `db/` workspace, the role-provisioning
+This is a non-planning document. It records how the accepted database design (`docs/planning/04-Database-Design.md`,
+`docs/planning/08-Security-and-Testing-Strategy.md`) is implemented by the `db/` workspace, the role-provisioning
 scripts and `.github/workflows/ci.yml`. The canonical schema remains `schema/seer-v0.2.sql`
 (Appendix A); the migrations reproduce it on an empty PostgreSQL 16 database and a catalog-parity
 check proves the result is identical.
@@ -73,7 +73,7 @@ migration back and `prisma migrate deploy` exits non-zero (P3018) without record
 | `20261228000004_roles_rls` | part 3 + Prisma ledger guard | five `NOLOGIN` roles, `app_user_id()`, all table/column/sequence/function grants, `seed_builtin_categories(uuid)`, `erase_user_data(uuid)`, RLS enable+force on 24 tables and 21 policies; a guarded `DO` block revokes any privilege on Prisma's `_prisma_migrations` ledger from all runtime roles and `PUBLIC` |
 
 Built-in categories are not global seed data: they are copied per user at signup by
-`seed_builtin_categories(uuid)` under `app_auth`, as designed in `04-Database-Design.md` §5.3.
+`seed_builtin_categories(uuid)` under `app_auth`, as designed in `docs/planning/04-Database-Design.md` §5.3.
 
 `compare-schema.mjs` compares the migrated database with a fresh database loaded directly from
 `schema/seer-v0.2.sql` across 15 categories: columns (187), constraints (169), indexes (73),
@@ -116,7 +116,7 @@ is absent so `npm run build` works without database configuration.
 
 ## 4. Runtime login roles and provisioning
 
-`04-Database-Design.md` §4 defines five `NOLOGIN` roles. Production login credentials are separate
+`docs/planning/04-Database-Design.md` §4 defines five `NOLOGIN` roles. Production login credentials are separate
 from the migration/owner credential and are created by `db/scripts/provision-login-roles.mjs`:
 
 | Login role | Member of (exactly one) | Password env var (never committed) | Used by |
@@ -155,7 +155,7 @@ npm run db:provision-roles              # creates/rotates seer_app_user ... seer
 SEER_VERIFY_LOGIN_CONNECTIONS=1 npm run db:verify-roles
 ```
 
-Production (for example the Neon Launch owner credential in `14-Hosting-Decision.md`): put each
+Production (for example the Neon Launch owner credential in `docs/records/14-Hosting-Decision.md`): put each
 `SEER_*_PASSWORD` and the owner connection string in the host secret store / CI deploy secrets,
 run `prisma migrate deploy` with the owner URL, run the provisioning script once with those values,
 then give each process only its own role's connection string (`APP_USER_DATABASE_URL`,
@@ -232,7 +232,7 @@ between the schema, concurrency and migrations jobs.
   declare; each ignore expires 2027-03-31 so it must be revisited. `npm audit --audit-level=high`
   (all dependencies, high threshold) also passes; the remaining moderate findings are the same
   dev-only packages.
-- **`semgrep/prisma-security.yml`** implements `08-Security-and-Testing-Strategy.md` §5 (installed
+- **`semgrep/prisma-security.yml`** implements `docs/planning/08-Security-and-Testing-Strategy.md` §5 (installed
   with `pip install semgrep==1.190.0` in a Python 3.12 venv on CI rather than the 1.66 GB container
   image, so local and CI runs execute the same pinned CLI):
   - `seer-prisma-query-raw-unsafe` — any `$queryRawUnsafe` / `$executeRawUnsafe` call;

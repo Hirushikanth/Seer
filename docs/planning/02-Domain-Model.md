@@ -2,7 +2,7 @@
 
 Hirushikanth Vidyanandan · V0.2 · 27 December 2026
 
-V0.2 aligns the domain with the corrected schema, second design review and accepted API contract (`07-API-Contract.md`). Where this document and V0.1 differ, V0.2 applies.
+V0.2 aligns the domain with the corrected schema, second design review and accepted API contract (`docs/planning/07-API-Contract.md`). Where this document and V0.1 differ, V0.2 applies.
 
 ## 1. Core idea
 
@@ -53,7 +53,7 @@ There is no administrator role or support override in the MVP.
 
 **Value objects:** Money (decimal amount and currency), Rate (decimal with date and source) and Pool of postings. They have no identity of their own.
 
-**No permanent idempotency on Transaction.** An idempotency key belongs to a request, not to a financial record. Keys live in `IdempotencyKey` for 7 days and are unique per `(userId, scope, key)`, where scope names the operation. The 28 starred operations in `07-API-Contract.md` require a key; keys are checked before work, and a 204 result has a null stored body.
+**No permanent idempotency on Transaction.** An idempotency key belongs to a request, not to a financial record. Keys live in `IdempotencyKey` for 7 days and are unique per `(userId, scope, key)`, where scope names the operation. The 28 starred operations in `docs/planning/07-API-Contract.md` require a key; keys are checked before work, and a 204 result has a null stored body.
 
 **Session and CSRF rules.** A session token is random, stored only as a SHA-256 hash, and rotated **in place** on reauthentication and password change: the session row and its `createdAt` stay the same, so a pre-existing session can still cancel a device reset. The CSRF token is derived as `HMAC-SHA-256(serverKey, sessionToken)`; only the SHA-256 of that value is stored, and the server can re-derive it for `GET /session`. `app_auth` resolves sessions, writes credentials and updates rate limits; `app_user` performs financial, reporting, settings and export work with only read access to `sessions` for revalidation. Mixed operations validate under `app_auth` and run their work under `app_user` inside one transaction pattern.
 

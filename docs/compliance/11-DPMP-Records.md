@@ -2,7 +2,7 @@
 
 **Owner:** Hirushikanth Vidyanandan (Product Owner) · **Status:** Draft for owner-led legal review — not legal advice · **Version:** 0.1 · **Date:** 28 December 2026
 
-> **Draft for owner-led legal review — not legal advice.** These are baseline DPMP records for owner and legal review, kept in line with the V0.2 design and the Personal Data Protection Act, No. 9 of 2022 (as amended by Act No. 22 of 2025). Statutory references and DPA sources were checked on 28 December 2026 and are recorded in `13-Processor-Agreements-and-Transfer-Assessment.md` §7. Where an operational role, date, contact or procedure is not yet decided it is marked **[OWNER/LEGAL INPUT]** or **TBD — owner decision**; nothing here is invented as fact.
+> **Draft for owner-led legal review — not legal advice.** These are baseline DPMP records for owner and legal review, kept in line with the V0.2 design and the Personal Data Protection Act, No. 9 of 2022 (as amended by Act No. 22 of 2025). Statutory references and DPA sources were checked on 28 December 2026 and are recorded in `docs/compliance/13-Processor-Agreements-and-Transfer-Assessment.md` §7. Where an operational role, date, contact or procedure is not yet decided it is marked **[OWNER/LEGAL INPUT]** or **TBD — owner decision**; nothing here is invented as fact.
 
 ## 1. Purpose, controller and governance roles
 
@@ -34,7 +34,7 @@
 
 ## 3. Records of Processing Activities (ROPA)
 
-This ROPA is a baseline summary keyed to `10-Data-Map-and-Retention.md`. Lawful bases are the PRD §13 planning labels; mapping to Schedule I items needs legal confirmation (**[LEGAL CONFIRM]**). Controller: Hirushikanth Vidyanandan (details **[OWNER/LEGAL INPUT]**). DPO contact: not appointed; privacy contact **[OWNER/LEGAL INPUT]**. No EU representative is relevant (not an EU-law ROPA).
+This ROPA is a baseline summary keyed to `docs/compliance/10-Data-Map-and-Retention.md`. Lawful bases are the PRD §13 planning labels; mapping to Schedule I items needs legal confirmation (**[LEGAL CONFIRM]**). Controller: Hirushikanth Vidyanandan (details **[OWNER/LEGAL INPUT]**). DPO contact: not appointed; privacy contact **[OWNER/LEGAL INPUT]**. No EU representative is relevant (not an EU-law ROPA).
 
 | ID | Processing activity | Purpose | Data subjects | Categories of personal data | Lawful basis (PRD §13 planning label) | Recipients / processors | Cross-border transfer | Retention | Reference |
 |---|---|---|---|---|---|---|---|---|---|
@@ -65,17 +65,17 @@ This ROPA is a baseline summary keyed to `10-Data-Map-and-Retention.md`. Lawful 
 
 | Ref | Record | Location | Status / next review |
 |---|---|---|---|
-| DPMP-00 | DPMP baseline records (this file) | `docs/11-DPMP-Records.md` | Draft 28 Dec 2026; annual/event review |
-| DPMP-01 | Data map and retention schedule | `docs/10-Data-Map-and-Retention.md` | Draft; resolve gaps §8 |
+| DPMP-00 | DPMP baseline records (this file) | `docs/compliance/11-DPMP-Records.md` | Draft 28 Dec 2026; annual/event review |
+| DPMP-01 | Data map and retention schedule | `docs/compliance/10-Data-Map-and-Retention.md` | Draft; resolve gaps §8 |
 | DPMP-02 | ROPA | this file §3 | Draft; assign owner and review |
-| DPMP-03 | Privacy notice (versioned) | `docs/12-Privacy-Notice-Draft-v0.1.md` | Draft v0.1; publish after legal review |
-| DPMP-04 | Processor register, agreement checklist, TRA, Gazette verification | `docs/13-Processor-Agreements-and-Transfer-Assessment.md` | Draft; providers not selected |
-| DPMP-05 | Threat model | `docs/09-Threat-Model.md` | Draft; review on design change |
+| DPMP-03 | Privacy notice (versioned) | `docs/compliance/12-Privacy-Notice-Draft-v0.1.md` | Draft v0.1; publish after legal review |
+| DPMP-04 | Processor register, agreement checklist, TRA, Gazette verification | `docs/compliance/13-Processor-Agreements-and-Transfer-Assessment.md` | Draft; providers not selected |
+| DPMP-05 | Threat model | `docs/compliance/09-Threat-Model.md` | Draft; review on design change |
 | DPMP-06 | Breach runbook and register | this file §6 | Draft; test before release; register template below |
 | DPMP-07 | Complaints procedure and register | this file §5 | Draft; procedure TBD |
 | DPMP-08 | Annual review calendar and log | this file §7 | Draft; owner to set dates |
 | DPMP-09 | Section 20 DPO assessment | this file §8 | Draft; owner decision required |
-| DPMP-10 | DPA/Gazette verification record | `docs/13-...` §7 | Verified 28 Dec 2026; recheck before launch |
+| DPMP-10 | DPA/Gazette verification record | `docs/compliance/13-Processor-Agreements-and-Transfer-Assessment.md` §7 | Verified 28 Dec 2026; recheck before launch |
 | DPMP-11 | Retention/job run evidence | not yet created; `job_runs`/alerts | To build M6/M7 |
 | DPMP-12 | Notice/terms acceptance evidence | `users.terms_version`, `users.privacy_notice_version`, `GET /meta/legal` | Planned M1/M5 |
 

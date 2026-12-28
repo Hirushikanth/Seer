@@ -14,7 +14,11 @@ The project folder keeps its original working name (`IRONVEIL`); the product is 
 │   ├── web/                React, Vite, Tailwind and TanStack Query web app
 │   └── worker/             Worker process skeleton (startup heartbeat only)
 ├── db/                     Prisma schema, hand-written SQL migrations, role provisioning, schema checks
-├── docs/                   Accepted V0.2 planning set, security/testing plan and implementation notes
+├── docs/                   Documentation index and numbered documents
+│   ├── README.md           Documentation index, statuses and reading order
+│   ├── planning/           Accepted V0.2 planning set (01–08)
+│   ├── compliance/         Security, privacy and compliance drafts for owner/legal review (09–13)
+│   └── records/            Hosting decision, implementation and status records (14–16)
 ├── schema/                 Canonical PostgreSQL 16 schema and validation harness
 ├── semgrep/                Custom Semgrep rules and rule self-test fixtures
 ├── archive/v0.1/           Superseded V0.1 planning documents
@@ -65,7 +69,7 @@ The database lane lives in the `db/` workspace (**Prisma 7.10.1** pinned). `db/p
 3. `20261228000003_triggers` — trigger functions and triggers (`SE001`–`SE136`)
 4. `20261228000004_roles_rls` — five `NOLOGIN` roles, grants, `seed_builtin_categories`, `erase_user_data`, RLS policies
 
-Use **`prisma migrate deploy`** (wrapper: `npm run db:migrate`) with the migration/owner credential. `prisma migrate dev` is not supported because its shadow database lives in the same cluster and the roles migration executes cluster-wide `CREATE ROLE`. Never edit an applied migration. Full rationale, the add-a-migration workflow and parity details are in [docs/15-Database-Migrations-and-CI.md](docs/15-Database-Migrations-and-CI.md).
+Use **`prisma migrate deploy`** (wrapper: `npm run db:migrate`) with the migration/owner credential. `prisma migrate dev` is not supported because its shadow database lives in the same cluster and the roles migration executes cluster-wide `CREATE ROLE`. Never edit an applied migration. Full rationale, the add-a-migration workflow and parity details are in [docs/records/15-Database-Migrations-and-CI.md](docs/records/15-Database-Migrations-and-CI.md).
 
 ```sh
 cp .env.example .env          # local-only placeholders; .env is gitignored
@@ -122,28 +126,30 @@ npm run db:check-pg16
 | `migrations` | `prisma migrate deploy` on an empty `postgres:16` service, `db:verify`, catalog+seed parity against a second fresh cluster loaded with `schema/seer-v0.2.sql`, runtime role provisioning + verification, negative non-empty-database check |
 | `scans` | `npm audit --omit=dev --audit-level=high` (root + schema), `npm audit --audit-level=high`, OSV-Scanner 2.8.1 over both lockfiles, gitleaks 8.30.1 (history + tree), Semgrep 1.190.0 custom rules for forbidden Prisma raw calls and unsafe SQL role/user-context concatenation |
 
-Actions (checkout, setup-node, setup-python) are pinned by commit SHA, `postgres:16` by digest (`postgres:16@sha256:8c56…`), Node from `.nvmrc` (26.15.1), scanner binaries by version + SHA-256, and Semgrep by pinned PyPI version (1.190.0) in a Python 3.12 venv. Scanner configuration: `.gitleaks.toml`, `osv-scanner.toml` (four dev-only medium advisories with a 2027-03-31 expiry), `semgrep/prisma-security.yml` with fixtures in `semgrep/tests/fixtures/`. See [docs/15-Database-Migrations-and-CI.md](docs/15-Database-Migrations-and-CI.md) for details.
+Actions (checkout, setup-node, setup-python) are pinned by commit SHA, `postgres:16` by digest (`postgres:16@sha256:8c56…`), Node from `.nvmrc` (26.15.1), scanner binaries by version + SHA-256, and Semgrep by pinned PyPI version (1.190.0) in a Python 3.12 venv. Scanner configuration: `.gitleaks.toml`, `osv-scanner.toml` (four dev-only medium advisories with a 2027-03-31 expiry), `semgrep/prisma-security.yml` with fixtures in `semgrep/tests/fixtures/`. See [docs/records/15-Database-Migrations-and-CI.md](docs/records/15-Database-Migrations-and-CI.md) for details.
 
 ## Documents
 
+Documents are grouped under `docs/planning/`, `docs/compliance/` and `docs/records/`; see [docs/README.md](docs/README.md) for the organized index, reading order and conventions.
+
 | # | Document | Status | Purpose |
 |---|---|---|---|
-| 01 | [docs/01-PRD.md](docs/01-PRD.md) | Accepted V0.2 | Product requirements, rules and acceptance criteria |
-| 02 | [docs/02-Domain-Model.md](docs/02-Domain-Model.md) | Accepted V0.2 | Entities, lifecycle and invariants |
-| 03 | [docs/03-System-Architecture.md](docs/03-System-Architecture.md) | Accepted V0.2 | Architecture, roles, rate limits and deployment model |
-| 04 | [docs/04-Database-Design.md](docs/04-Database-Design.md) | Accepted V0.2 | Database design with Appendix A equal to the canonical schema |
-| 05 | [docs/05-ADRs.md](docs/05-ADRs.md) | Accepted V0.2 | Architecture decision records 001–017 |
-| 06 | [docs/06-Implementation-Plan.md](docs/06-Implementation-Plan.md) | Accepted V0.2 | Milestones, estimates and open gates |
-| 07 | [docs/07-API-Contract.md](docs/07-API-Contract.md) | Accepted V0.2 | API contract with embedded OpenAPI 3.1.0 definition |
-| 08 | [docs/08-Security-and-Testing-Strategy.md](docs/08-Security-and-Testing-Strategy.md) | V0.2 plan | Threats, test matrix, CI gates and decisions D1/D2 |
-| 09 | [docs/09-Threat-Model.md](docs/09-Threat-Model.md) | M0 draft — owner/legal review | Threat model (TM-01–TM-28) with controls, residual risk and test references |
-| 10 | [docs/10-Data-Map-and-Retention.md](docs/10-Data-Map-and-Retention.md) | M0 draft — owner/legal review | Data map, retention schedule, processors/regions and erasure protocol summary |
-| 11 | [docs/11-DPMP-Records.md](docs/11-DPMP-Records.md) | M0 draft — owner/legal review | DPMP baseline: ROPA, complaints channel, breach runbook, review calendar, DPO assessment |
-| 12 | [docs/12-Privacy-Notice-Draft-v0.1.md](docs/12-Privacy-Notice-Draft-v0.1.md) | M0 draft — owner/legal review | Draft v0.1 privacy notice and privacy contact channel proposal |
-| 13 | [docs/13-Processor-Agreements-and-Transfer-Assessment.md](docs/13-Processor-Agreements-and-Transfer-Assessment.md) | M0 draft — owner/legal review | Processor agreement checklist, s.26 transfer instrument analysis and Gazette verification |
-| 14 | [docs/14-Hosting-Decision.md](docs/14-Hosting-Decision.md) | M0 decision recorded; provisioning pending | ADR-017 hosting decision: Render Free + Render Cron + Neon Launch + AWS S3 Object Lock |
-| 15 | [docs/15-Database-Migrations-and-CI.md](docs/15-Database-Migrations-and-CI.md) | M0 implementation record | Prisma + SQL migrations, role provisioning, local PostgreSQL 16 checks and CI jobs/scanners |
-| 16 | [docs/16-M0-Status-and-Evidence.md](docs/16-M0-Status-and-Evidence.md) | M0 status board | Per-item M0 status, CI run evidence, open items and deferrals |
+| 01 | [docs/planning/01-PRD.md](docs/planning/01-PRD.md) | Accepted V0.2 | Product requirements, rules and acceptance criteria |
+| 02 | [docs/planning/02-Domain-Model.md](docs/planning/02-Domain-Model.md) | Accepted V0.2 | Entities, lifecycle and invariants |
+| 03 | [docs/planning/03-System-Architecture.md](docs/planning/03-System-Architecture.md) | Accepted V0.2 | Architecture, roles, rate limits and deployment model |
+| 04 | [docs/planning/04-Database-Design.md](docs/planning/04-Database-Design.md) | Accepted V0.2 | Database design with Appendix A equal to the canonical schema |
+| 05 | [docs/planning/05-ADRs.md](docs/planning/05-ADRs.md) | Accepted V0.2 | Architecture decision records 001–017 |
+| 06 | [docs/planning/06-Implementation-Plan.md](docs/planning/06-Implementation-Plan.md) | Accepted V0.2 | Milestones, estimates and open gates |
+| 07 | [docs/planning/07-API-Contract.md](docs/planning/07-API-Contract.md) | Accepted V0.2 | API contract with embedded OpenAPI 3.1.0 definition |
+| 08 | [docs/planning/08-Security-and-Testing-Strategy.md](docs/planning/08-Security-and-Testing-Strategy.md) | V0.2 plan | Threats, test matrix, CI gates and decisions D1/D2 |
+| 09 | [docs/compliance/09-Threat-Model.md](docs/compliance/09-Threat-Model.md) | M0 draft — owner/legal review | Threat model (TM-01–TM-28) with controls, residual risk and test references |
+| 10 | [docs/compliance/10-Data-Map-and-Retention.md](docs/compliance/10-Data-Map-and-Retention.md) | M0 draft — owner/legal review | Data map, retention schedule, processors/regions and erasure protocol summary |
+| 11 | [docs/compliance/11-DPMP-Records.md](docs/compliance/11-DPMP-Records.md) | M0 draft — owner/legal review | DPMP baseline: ROPA, complaints channel, breach runbook, review calendar, DPO assessment |
+| 12 | [docs/compliance/12-Privacy-Notice-Draft-v0.1.md](docs/compliance/12-Privacy-Notice-Draft-v0.1.md) | M0 draft — owner/legal review | Draft v0.1 privacy notice and privacy contact channel proposal |
+| 13 | [docs/compliance/13-Processor-Agreements-and-Transfer-Assessment.md](docs/compliance/13-Processor-Agreements-and-Transfer-Assessment.md) | M0 draft — owner/legal review | Processor agreement checklist, s.26 transfer instrument analysis and Gazette verification |
+| 14 | [docs/records/14-Hosting-Decision.md](docs/records/14-Hosting-Decision.md) | M0 decision recorded; provisioning pending | ADR-017 hosting decision: Render Free + Render Cron + Neon Launch + AWS S3 Object Lock |
+| 15 | [docs/records/15-Database-Migrations-and-CI.md](docs/records/15-Database-Migrations-and-CI.md) | M0 implementation record | Prisma + SQL migrations, role provisioning, local PostgreSQL 16 checks and CI jobs/scanners |
+| 16 | [docs/records/16-M0-Status-and-Evidence.md](docs/records/16-M0-Status-and-Evidence.md) | M0 status board | Per-item M0 status, CI run evidence, open items and deferrals |
 
 ## Current status
 
@@ -151,8 +157,8 @@ Actions (checkout, setup-node, setup-python) are pinned by commit SHA, `postgres
 - Schema harness is green locally on PGlite and PostgreSQL 16.16.
 - Database lane is implemented: Prisma 7.10.1 workspace, four hand-written SQL migrations reproducing the canonical schema, runtime login provisioning/verification scripts, and local PostgreSQL 16 checks (migrations, parity, roles, fail-on-error).
 - CI workflow (`.github/workflows/ci.yml`) and scanner configuration exist: static checks, both schema suites on separate fresh `postgres:16` services, migrations + parity + role provisioning on fresh `postgres:16` services, and dependency/secret/Semgrep scans.
-- CI is green on `main` at `427792e`: runs [52305683696](https://github.com/Hirushikanth/Seer/actions/runs/52305683696) (push) and [52305960174](https://github.com/Hirushikanth/Seer/actions/runs/52305960174) (dispatch) — 187/187 schema assertions, 16/16 concurrency, migrations/parity/roles, scans. M0 per-item status and evidence: [docs/16-M0-Status-and-Evidence.md](docs/16-M0-Status-and-Evidence.md).
-- Planning decisions resolved 28 December 2026: **D1** revised to a limited built-in password check (reject passwords containing the username or a small built-in list of obvious common passwords; no large/downloaded blocklist); **D2** accepted — per-username recovery-code block dropped, only the per-address limit remains. See `docs/08-Security-and-Testing-Strategy.md` section 10.
-- Hosting decision recorded 28 December 2026: Render Free web + Render Cron + Neon Launch (PostgreSQL 16, Singapore) + AWS S3 Object Lock 35 days (`docs/14-Hosting-Decision.md`); accounts, provisioning and the first restore drill are still pending.
-- M0 privacy/security baseline drafts exist in `docs/09`–`docs/13` for owner-led legal review.
+- CI is green on `main` at `427792e`: runs [52305683696](https://github.com/Hirushikanth/Seer/actions/runs/52305683696) (push) and [52305960174](https://github.com/Hirushikanth/Seer/actions/runs/52305960174) (dispatch) — 187/187 schema assertions, 16/16 concurrency, migrations/parity/roles, scans. M0 per-item status and evidence: [docs/records/16-M0-Status-and-Evidence.md](docs/records/16-M0-Status-and-Evidence.md).
+- Planning decisions resolved 28 December 2026: **D1** revised to a limited built-in password check (reject passwords containing the username or a small built-in list of obvious common passwords; no large/downloaded blocklist); **D2** accepted — per-username recovery-code block dropped, only the per-address limit remains. See `docs/planning/08-Security-and-Testing-Strategy.md` section 10.
+- Hosting decision recorded 28 December 2026: Render Free web + Render Cron + Neon Launch (PostgreSQL 16, Singapore) + AWS S3 Object Lock 35 days (`docs/records/14-Hosting-Decision.md`); accounts, provisioning and the first restore drill are still pending.
+- M0 privacy/security baseline drafts exist in `docs/compliance/09-Threat-Model.md`–`docs/compliance/13-Processor-Agreements-and-Transfer-Assessment.md` for owner-led legal review.
 - Remaining release gates for M0: provider accounts + provisioning (Render, Neon Launch, AWS S3 Object Lock), WORM bucket, first restore drill, and owner-led legal/privacy review. Later gates: Argon2id benchmark on chosen host (M1) and application-level race/isolation tests as those code paths are built.

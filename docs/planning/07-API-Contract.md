@@ -116,7 +116,7 @@ Clients branch on `code`, never on `message`. `requestId` equals the response `X
 | 500 | `INTERNAL_ERROR` |
 | 503 | `SERVICE_UNAVAILABLE` |
 
-**Stable SQLSTATE mapping.** Every trigger `RAISE EXCEPTION` in `../schema/seer-v0.2.sql` uses a unique SQLSTATE `SE001`–`SE136`. Map failures by SQLSTATE, then named constraint/index, never by message text. Internal-only guards are included so the mapping is complete; they must not be reachable through a valid API request and map to 500.
+**Stable SQLSTATE mapping.** Every trigger `RAISE EXCEPTION` in `../../schema/seer-v0.2.sql` uses a unique SQLSTATE `SE001`–`SE136`. Map failures by SQLSTATE, then named constraint/index, never by message text. Internal-only guards are included so the mapping is complete; they must not be reachable through a valid API request and map to 500.
 
 | SQLSTATE(s) | HTTP | API code |
 |---|---|---|
@@ -957,7 +957,7 @@ openapi: 3.1.0
 info:
   title: Seer API
   version: 1.0.0
-  description: 'Accepted V0.2 OpenAPI specification. Sections 1–10 of 07-API-Contract.md are normative. Every unsafe method requires a same-origin Origin header; authenticated unsafe methods also require X-CSRF-Token. Error bodies follow the Error schema with stable codes and X-Request-Id. Operation extensions: x-db-role records the database role boundary and x-requires-reauth marks Session + reauth routes.'
+  description: 'Accepted V0.2 OpenAPI specification. Sections 1–10 of docs/planning/07-API-Contract.md are normative. Every unsafe method requires a same-origin Origin header; authenticated unsafe methods also require X-CSRF-Token. Error bodies follow the Error schema with stable codes and X-Request-Id. Operation extensions: x-db-role records the database role boundary and x-requires-reauth marks Session + reauth routes.'
 servers:
   - url: /api/v1
 paths:

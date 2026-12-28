@@ -1,12 +1,12 @@
 // Seer database schema (Prisma 7) — generated from the migrated PostgreSQL 16 schema with
 // `prisma db pull` and normalised so that `prisma validate` / `prisma generate` succeed.
 //
-// The canonical schema is schema/seer-v0.2.sql (Appendix A of docs/04-Database-Design.md) and
+// The canonical schema is schema/seer-v0.2.sql (Appendix A of docs/planning/04-Database-Design.md) and
 // is applied by the hand-written SQL migrations in prisma/migrations. Prisma does not own the
 // DDL: composite ownership foreign keys, deferred constraints, partial and NULLS NOT DISTINCT
 // indexes, check constraints, triggers, row-level security and role grants live in SQL only.
 // Prisma is used for typed CRUD and `prisma migrate deploy`; never run `prisma migrate dev`
-// against the role-bearing migrations (see docs/15-Database-Migrations-and-CI.md).
+// against the role-bearing migrations (see docs/records/15-Database-Migrations-and-CI.md).
 //
 // Notes on introspection normalisation:
 // - corrections.replacement/reversal_transaction_id and ledger_accounts.account_id are unique

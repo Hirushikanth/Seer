@@ -9,7 +9,7 @@
 - **Controller (as stated in the docs):** Hirushikanth Vidyanandan, the product owner, operating the service as controller (`PRD` §3, §13). The controller is established in Sri Lanka; the legal name/registered address and contact details are **[OWNER/LEGAL INPUT]** for the privacy notice and ROPA.
 - **Service:** public web-based expense tracker and double-entry bookkeeping app; adults 18+ (affirmation, not verified); no email, phone, real name or bank credentials (`PRD` §1, §4, §13, §16).
 - **Hosting target:** compute/API in `sin1` or equivalent, PostgreSQL 16 in `ap-southeast-1` or equivalent, backup/PITR and WORM journal bucket in the same region — **Singapore**; providers are **not yet selected** (`Arch` §3, §9.5; `06` open gate 2). Examples in the docs (e.g., Vercel Functions, Neon) are not selected providers.
-- **Sources reconciled:** `01-PRD.md` §13, §14, §16; `02-Domain-Model.md` §3; `03-System-Architecture.md` §3–4, §7–9; `04-Database-Design.md` §3–4, §5.9–5.12, §7.1–7.2; `06-Implementation-Plan.md` M0; `07-API-Contract.md` privacy/export/deletion notes; `08-Security-and-Testing-Strategy.md`.
+- **Sources reconciled:** `docs/planning/01-PRD.md` §13, §14, §16; `docs/planning/02-Domain-Model.md` §3; `docs/planning/03-System-Architecture.md` §3–4, §7–9; `docs/planning/04-Database-Design.md` §3–4, §5.9–5.12, §7.1–7.2; `docs/planning/06-Implementation-Plan.md` M0; `docs/planning/07-API-Contract.md` privacy/export/deletion notes; `docs/planning/08-Security-and-Testing-Strategy.md`.
 
 ## 2. Data map — primary records in PostgreSQL
 

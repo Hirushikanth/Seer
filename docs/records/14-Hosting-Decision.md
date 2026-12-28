@@ -2,7 +2,7 @@
 
 **Owner:** Hirushikanth Vidyanandan · **Status:** Owner decision recorded 28 December 2026; provisioning, accounts and restore drill NOT yet done · **Planning baseline:** V0.2
 
-This record captures the M0 hosting decision for the gate "Confirm hosting under ADR-017" (`06-Implementation-Plan.md`, open gate 2; `03-System-Architecture.md` section 3). It complements the V0.2 documents; it does not change ADR-017. All provider facts below were checked against provider documentation on 28 December 2026 and must be re-verified before production data is loaded.
+This record captures the M0 hosting decision for the gate "Confirm hosting under ADR-017" (`docs/planning/06-Implementation-Plan.md`, open gate 2; `docs/planning/03-System-Architecture.md` section 3). It complements the V0.2 documents; it does not change ADR-017. All provider facts below were checked against provider documentation on 28 December 2026 and must be re-verified before production data is loaded.
 
 ## 1. Owner decision
 
@@ -34,8 +34,8 @@ No accounts have been created, no provider settings changed, no cost incurred ye
 | Logs in region or listed subprocessor | **Open (legal)** | Render/Neon/AWS logging regions and support access not fully verified; list any out-of-region processing as subprocessor in the data map/notice before production data. |
 | Sleeping free tier + scheduled job trigger (`ADR-017`) | **Pass** | Render free web sleep accepted; Render Cron is the trigger (paid, $1 min); daily single-run erasure permitted by ADR-017; no public job endpoint. |
 | Argon2id benchmark on chosen host (`06` M1 gate) | **Open (M1)** | 512 MB fits 2 × 64 MiB hashes, but 0.1 CPU must be benchmarked; move API to Render Starter ($7/mo) if it fails. |
-| Processor agreements + s.26 transfer instrument (`docs/13`) | **Open (legal)** | Owner-led legal review; Directives No. 1 of 2026 (18 Dec 2026) obligations must be reflected. |
-| Retention arithmetic: 35-day WORM journal vs 30-day daily backups + 7-day PITR (37 days) | **Open (architecture/legal)** | Raised in `docs/10` §gaps; a restore at day 36–37 could resurrect an erased profile after the journal entry expired. Resolve before provisioning. |
+| Processor agreements + s.26 transfer instrument (`docs/compliance/13-Processor-Agreements-and-Transfer-Assessment.md`) | **Open (legal)** | Owner-led legal review; Directives No. 1 of 2026 (18 Dec 2026) obligations must be reflected. |
+| Retention arithmetic: 35-day WORM journal vs 30-day daily backups + 7-day PITR (37 days) | **Open (architecture/legal)** | Raised in `docs/compliance/10-Data-Map-and-Retention.md` §gaps; a restore at day 36–37 could resurrect an erased profile after the journal entry expired. Resolve before provisioning. |
 
 ## 3. Rejected alternatives (recorded for the M0 gate)
 
@@ -61,7 +61,7 @@ No accounts have been created, no provider settings changed, no cost incurred ye
    - **Render**: account + payment method (needed for the paid cron job), Singapore workspace.
    - **Neon**: account + payment method on **Launch** plan; create project with **PostgreSQL 16** in **AWS Asia Pacific (Singapore) `aws-ap-southeast-1`**.
    - **AWS**: root account with MFA and budget alarm; IAM admin for setup; journal bucket + scoped IAM writer role.
-2. **Close open items before production data:** Neon backup/history/snapshot residency in Singapore; Neon/Databricks DPA and subprocessor list; Render Free commercial-use permission and log region (or upgrade to Starter); AWS S3 Singapore pricing; resolve the 35 vs 37-day retention gap; complete processor agreements and s.26 transfer risk assessments (`docs/13`); confirm Directives No. 1 of 2026 status and applicability.
+2. **Close open items before production data:** Neon backup/history/snapshot residency in Singapore; Neon/Databricks DPA and subprocessor list; Render Free commercial-use permission and log region (or upgrade to Starter); AWS S3 Singapore pricing; resolve the 35 vs 37-day retention gap; complete processor agreements and s.26 transfer risk assessments (`docs/compliance/13-Processor-Agreements-and-Transfer-Assessment.md`); confirm Directives No. 1 of 2026 status and applicability.
 3. **Operational choices:** cron cadence (daily single-run vs every 5 min after M6); Neon compute sizing/scale-to-zero and spending limit; S3 SSE-S3 vs SSE-KMS (extra ~$1/mo for KMS key).
 4. Do not load production data until the first restore drill is recorded and the M0 deliverable gate is satisfied.
 

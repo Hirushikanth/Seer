@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
   apiDelete,
@@ -161,7 +161,15 @@ function fillPasswordChange(
   });
 }
 
+const MAC_USER_AGENT =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+
+let originalUserAgent: PropertyDescriptor | undefined;
+
 beforeEach(() => {
+  // Pin the browser platform so Platform prefills and reset values do not depend on the host OS.
+  originalUserAgent = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+  Object.defineProperty(navigator, 'userAgent', { value: MAC_USER_AGENT, configurable: true });
   vi.mocked(apiGet).mockReset();
   vi.mocked(apiPost).mockReset();
   vi.mocked(apiDelete).mockReset();
@@ -174,6 +182,15 @@ beforeEach(() => {
   mocks.session.signOut.mockResolvedValue(undefined);
   setCsrfToken(null);
   window.history.replaceState(null, '', '/');
+});
+
+afterEach(() => {
+  if (originalUserAgent) {
+    Object.defineProperty(navigator, 'userAgent', originalUserAgent);
+  } else {
+    delete (navigator as unknown as Record<string, unknown>)['userAgent'];
+  }
+  originalUserAgent = undefined;
 });
 
 describe('SecurityScreen layout and lists', () => {

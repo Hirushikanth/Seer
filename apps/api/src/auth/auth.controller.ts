@@ -15,13 +15,19 @@ import {
   DEVICE_COOKIE_NAME,
   clearDeviceCookie,
   clearSessionCookie,
+  serializeDeviceCookie,
   serializeSessionCookie,
 } from '../common/index.js';
 import { AuthService } from './auth.service.js';
+import { DeviceResetService } from './device-reset.service.js';
+import { ProfileDeletionService } from './profile-deletion.service.js';
 import { SessionService } from './session.service.js';
-import { SessionGuard } from './session.guard.js';
+import { DeviceAuthGuard, ReauthGuard, SessionGuard } from './session.guard.js';
 import type {
+  Deletion,
+  Device,
   DeviceList,
+  DeviceReset,
   RecoveryCodes,
   Reauth,
   Rotated,
@@ -30,7 +36,13 @@ import type {
   SigninResult,
   SignupResult,
 } from './auth.types.js';
-import { parseCookie, requestMeta, requireAuthContext, type SessionHttpRequest } from './http.js';
+import {
+  parseCookie,
+  requestMeta,
+  requireAuthContext,
+  requireDeviceContext,
+  type SessionHttpRequest,
+} from './http.js';
 
 @Controller('auth')
 export class AuthController {
@@ -82,8 +94,11 @@ export class SessionController {
 
   @Get()
   @UseGuards(SessionGuard)
-  getSession(@Req() req: SessionHttpRequest): SessionView {
-    return this.sessions.getSessionView(requireAuthContext(req));
+  getSession(
+    @Req() req: SessionHttpRequest,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<SessionView> {
+    return this.sessions.getSessionView(requireAuthContext(req), requestMeta(req, res));
   }
 
   @Delete()
@@ -187,7 +202,26 @@ export class TrustedDevicesController {
   @Get()
   @UseGuards(SessionGuard)
   list(@Req() req: SessionHttpRequest): Promise<DeviceList> {
-    return this.sessions.listDevices(requireAuthContext(req));
+    const deviceToken = parseCookie(req.headers.cookie, DEVICE_COOKIE_NAME);
+    return this.sessions.listDevices(requireAuthContext(req), deviceToken);
+  }
+
+  @Post()
+  @HttpCode(201)
+  @UseGuards(SessionGuard, ReauthGuard)
+  async create(
+    @Body() body: unknown,
+    @Req() req: SessionHttpRequest,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<Device> {
+    const auth = requireAuthContext(req);
+    const { result, deviceToken } = await this.sessions.createDevice(
+      auth,
+      body,
+      requestMeta(req, res),
+    );
+    res.setHeader('Set-Cookie', serializeDeviceCookie(deviceToken));
+    return result;
   }
 
   @Delete(':id')
@@ -207,5 +241,98 @@ export class TrustedDevicesController {
       requestMeta(req, res),
     );
     if (clearedDeviceCookie) res.setHeader('Set-Cookie', clearDeviceCookie());
+  }
+}
+
+// Trusted-device reset state machine (07-API-Contract.md sections 3 and 7 "Authentication"):
+// POST /auth/device-reset, GET /auth/device-reset and POST /auth/device-reset/complete run
+// under app_auth with DeviceAuthGuard (__Host-seer_device cookie; same-origin Origin is enforced
+// by the platform middleware on unsafe methods; no session/CSRF involved). Completion clears
+// both cookies because every session and trusted device is revoked.
+@Controller('auth/device-reset')
+export class DeviceResetsController {
+  constructor(private readonly deviceResets: DeviceResetService) {}
+
+  @Post()
+  @HttpCode(202)
+  @UseGuards(DeviceAuthGuard)
+  requestReset(
+    @Req() req: SessionHttpRequest,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<DeviceReset> {
+    return this.deviceResets.requestReset(requireDeviceContext(req), requestMeta(req, res));
+  }
+
+  @Get()
+  @UseGuards(DeviceAuthGuard)
+  getReset(
+    @Req() req: SessionHttpRequest,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<DeviceReset> {
+    return this.deviceResets.getReset(requireDeviceContext(req), requestMeta(req, res));
+  }
+
+  @Post('complete')
+  @HttpCode(200)
+  @UseGuards(DeviceAuthGuard)
+  async completeReset(
+    @Body() body: unknown,
+    @Req() req: SessionHttpRequest,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<RecoveryCodes> {
+    const result = await this.deviceResets.completeReset(
+      requireDeviceContext(req),
+      body,
+      requestMeta(req, res),
+    );
+    res.setHeader('Set-Cookie', [clearSessionCookie(), clearDeviceCookie()]);
+    return result;
+  }
+}
+
+// DELETE /device-reset (Session + reauth, app_auth): cancels a PENDING reset from a session
+// created before the request that reauthenticated within the last 15 minutes.
+@Controller('device-reset')
+export class DeviceResetSessionController {
+  constructor(private readonly deviceResets: DeviceResetService) {}
+
+  @Delete()
+  @HttpCode(204)
+  @UseGuards(SessionGuard, ReauthGuard)
+  async cancel(
+    @Req() req: SessionHttpRequest,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<void> {
+    await this.deviceResets.cancelWithSession(
+      requireAuthContext(req),
+      requestMeta(req, res),
+    );
+  }
+}
+
+// POST /profile/deletion (Session + reauth, app_auth): schedules deletion in 30 days, revokes
+// every credential and clears both cookies. Not an idempotency-key endpoint: no idempotency
+// guard/interceptor is attached, so any supplied Idempotency-Key header is ignored and success
+// revokes the caller (a repeat request gets 401).
+@Controller('profile')
+export class ProfileDeletionController {
+  constructor(private readonly deletion: ProfileDeletionService) {}
+
+  @Post('deletion')
+  @HttpCode(202)
+  @UseGuards(SessionGuard, ReauthGuard)
+  async requestDeletion(
+    @Body() body: unknown,
+    @Req() req: SessionHttpRequest,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<Deletion> {
+    const auth = requireAuthContext(req);
+    const result = await this.deletion.requestDeletion(
+      auth,
+      body,
+      requestMeta(req, res),
+    );
+    res.setHeader('Set-Cookie', [clearSessionCookie(), clearDeviceCookie()]);
+    return result;
   }
 }

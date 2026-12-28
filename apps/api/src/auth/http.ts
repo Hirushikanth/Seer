@@ -1,9 +1,10 @@
 import type { IncomingHttpHeaders, ServerResponse } from 'node:http';
 import { getResponseRequestId, type RequestWithContext } from '../common/index.js';
-import type { RequestMeta, SessionContext } from './auth.types.js';
+import type { DeviceContext, RequestMeta, SessionContext } from './auth.types.js';
 
 export interface SessionHttpRequest extends RequestWithContext {
   auth?: SessionContext;
+  deviceAuth?: DeviceContext;
   headers: IncomingHttpHeaders;
 }
 
@@ -38,4 +39,11 @@ export function requireAuthContext(req: SessionHttpRequest): SessionContext {
     throw new Error('SessionGuard did not attach an authentication context');
   }
   return req.auth;
+}
+
+export function requireDeviceContext(req: SessionHttpRequest): DeviceContext {
+  if (req.deviceAuth === undefined) {
+    throw new Error('DeviceAuthGuard did not attach a device context');
+  }
+  return req.deviceAuth;
 }

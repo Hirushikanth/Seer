@@ -8,12 +8,14 @@ import {
   hashCsrfToken,
   hashRecoveryCode,
   hashToken,
+  newDeviceToken,
   newSessionToken,
 } from '../crypto/index.js';
 import { SeerError } from '../common/errors/index.js';
 import { RATE_LIMIT_RULES } from '../ratelimit/index.js';
 import type { AuditEventInput } from '../audit/index.js';
 import {
+  DEVICE_TTL_MS,
   IDENTITY_RUNTIME,
   REAUTH_WINDOW_MS,
   SESSION_IDLE_MS,
@@ -33,9 +35,15 @@ import type {
   SessionList,
   SessionView,
 } from './auth.types.js';
+import {
+  expireDeviceResetIfDue,
+  selectLatestDeviceReset,
+  toDeviceResetDto,
+} from './device-reset-state.js';
 import { toDeviceDto, toSessionItem, toUserDto } from './dto.js';
 import {
   assertNewPassword,
+  parseDeviceCreateBody,
   parsePasswordChangeBody,
   parsePasswordConfirmBody,
 } from './validation.js';
@@ -70,6 +78,7 @@ interface DeviceRow {
   platform: string;
   last_used_at: Date;
   expires_at: Date;
+  token_hash?: Buffer | string | null;
 }
 
 interface RevokedDeviceRow {
@@ -241,7 +250,24 @@ export class SessionService {
     };
   }
 
-  getSessionView(context: SessionContext): SessionView {
+  // GET /session returns the pending device-reset banner only while the user's latest request
+  // is PENDING; a PENDING request past expiresAt is lazily marked EXPIRED (and audited) first.
+  async getSessionView(context: SessionContext, meta: RequestMeta): Promise<SessionView> {
+    const nowMs = this.runtime.now();
+    const pendingDeviceReset = await this.runtime.withAuthTx(async (client) => {
+      const latest = await selectLatestDeviceReset(client, context.session.userId);
+      if (latest === null) return null;
+      const current = await expireDeviceResetIfDue(
+        client,
+        this.runtime,
+        latest,
+        nowMs,
+        meta,
+        context.session.userId,
+      );
+      return current.status === 'PENDING' ? toDeviceResetDto(current) : null;
+    });
+
     return {
       user: context.user,
       csrfToken: context.csrfToken,
@@ -252,7 +278,7 @@ export class SessionService {
               context.session.reauthenticatedAt.getTime() + REAUTH_WINDOW_MS,
             ).toISOString(),
       expiresAt: context.session.expiresAt.toISOString(),
-      pendingDeviceReset: null,
+      pendingDeviceReset,
     };
   }
 
@@ -335,11 +361,11 @@ export class SessionService {
     return { clearedCurrent: sessionId === context.session.id };
   }
 
-  async listDevices(context: SessionContext): Promise<DeviceList> {
+  async listDevices(context: SessionContext, deviceToken?: string): Promise<DeviceList> {
     const now = new Date(this.runtime.now());
     const rows = await this.runtime.withAuthTx(async (client) => {
       const result = await client.query<DeviceRow>(
-        `SELECT id, name, platform, last_used_at, expires_at
+        `SELECT id, name, platform, token_hash, last_used_at, expires_at
            FROM trusted_devices
           WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2
           ORDER BY created_at DESC, id DESC`,
@@ -347,8 +373,73 @@ export class SessionService {
       );
       return result.rows;
     });
-    const items: Device[] = rows.map((row) => toDeviceDto(row, false));
+    const presentedHash =
+      deviceToken !== undefined && deviceToken !== '' ? hashToken(deviceToken) : null;
+    const items: Device[] = rows.map((row) => {
+      let current = false;
+      if (presentedHash !== null && row.token_hash !== undefined && row.token_hash !== null) {
+        const stored = Buffer.from(row.token_hash);
+        current =
+          stored.length === presentedHash.length &&
+          timingSafeEqual(stored, presentedHash);
+      }
+      return toDeviceDto(row, current);
+    });
     return { items };
+  }
+
+  // POST /trusted-devices (Session + reauth): 32 random bytes, only the SHA-256 hash is stored
+  // in trusted_devices.token_hash; the raw token is set as __Host-seer_device for 90 days.
+  async createDevice(
+    context: SessionContext,
+    body: unknown,
+    meta: RequestMeta,
+  ): Promise<{ result: Device; deviceToken: string }> {
+    const parsed = parseDeviceCreateBody(body);
+    const deviceToken = newDeviceToken();
+    const tokenHash = hashToken(deviceToken);
+    const nowMs = this.runtime.now();
+    const now = new Date(nowMs);
+    const expiresAt = new Date(nowMs + DEVICE_TTL_MS);
+    const addressHash = this.runtime.addressHash(meta.address);
+
+    const row = await this.runtime.withAuthTx(async (client) => {
+      const inserted = await client.query<{
+        id: string;
+        name: string;
+        platform: string;
+        last_used_at: Date;
+        expires_at: Date;
+      }>(
+        `INSERT INTO trusted_devices
+           (user_id, name, platform, token_hash, created_at, last_used_at, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $5, $6)
+         RETURNING id, name, platform, last_used_at, expires_at`,
+        [
+          context.session.userId,
+          parsed.name,
+          parsed.platform,
+          tokenHash,
+          now,
+          expiresAt,
+        ],
+      );
+      const insertedRow = inserted.rows[0];
+      if (insertedRow === undefined) throw new Error('trusted device insert returned no row');
+      await this.runtime.auditWithinTx(client, {
+        action: 'auth.trusted_device.create',
+        targetType: 'trusted_device',
+        actorId: context.session.userId,
+        targetId: insertedRow.id,
+        outcome: 'SUCCESS',
+        requestId: meta.requestId,
+        addressHash,
+        metadata: { scope: 'trusted_device' },
+      });
+      return insertedRow;
+    });
+
+    return { result: toDeviceDto(row, true), deviceToken };
   }
 
   async revokeDevice(

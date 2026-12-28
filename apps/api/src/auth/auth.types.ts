@@ -62,12 +62,26 @@ export interface Rotated {
   recoveryCodes: string[];
 }
 
+export type DeviceResetStatus = 'PENDING' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
+
+export interface DeviceReset {
+  status: DeviceResetStatus;
+  requestedAt: string;
+  effectiveAt: string;
+  expiresAt: string;
+}
+
+export interface Deletion {
+  requestedAt: string;
+  effectiveAt: string;
+}
+
 export interface SessionView {
   user: User;
   csrfToken: string;
   reauthenticatedUntil: string | null;
   expiresAt: string;
-  pendingDeviceReset: null;
+  pendingDeviceReset: DeviceReset | null;
 }
 
 export interface SessionItem {
@@ -115,6 +129,22 @@ export interface SessionContext {
   user: User;
   rawToken: string;
   csrfToken: string;
+}
+
+export interface DeviceRecord {
+  id: string;
+  userId: string;
+  name: string;
+  platform: string;
+  createdAt: Date;
+  lastUsedAt: Date;
+  expiresAt: Date;
+}
+
+export interface DeviceContext {
+  device: DeviceRecord;
+  user: User;
+  rawToken: string;
 }
 
 export interface UserRow {

@@ -4,11 +4,18 @@ import {
   type CanActivate,
   type ExecutionContext,
 } from '@nestjs/common';
-import { SESSION_COOKIE_NAME, isUnsafeMethod } from '../common/index.js';
+import type { ServerResponse } from 'node:http';
+import {
+  DEVICE_COOKIE_NAME,
+  SESSION_COOKIE_NAME,
+  clearDeviceCookie,
+  isUnsafeMethod,
+} from '../common/index.js';
 import { SeerError } from '../common/errors/index.js';
 import { csrfTokensEqual } from '../crypto/index.js';
 import { IDENTITY_RUNTIME, REAUTH_WINDOW_MS } from './auth.constants.js';
 import type { IdentityRuntime } from './auth.types.js';
+import { DeviceResetService } from './device-reset.service.js';
 import { parseCookie, type SessionHttpRequest } from './http.js';
 import { SessionService } from './session.service.js';
 
@@ -37,6 +44,30 @@ export class SessionGuard implements CanActivate {
       if (presented === undefined || !csrfTokensEqual(auth.csrfToken, presented)) {
         throw SeerError.fromCode('CSRF_INVALID');
       }
+    }
+    return true;
+  }
+}
+
+// Device guard: resolves the __Host-seer_device cookie under app_auth to a non-revoked,
+// non-expired trusted_devices row (hash lookup, updates last_used_at) and attaches the device
+// and its user to the request. Missing, invalid, expired or revoked cookies return 401
+// UNAUTHENTICATED with the device cookie cleared. Device requests need same-origin Origin on
+// unsafe methods (platform middleware) but no CSRF token: there is no session.
+@Injectable()
+export class DeviceAuthGuard implements CanActivate {
+  constructor(private readonly devices: DeviceResetService) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const http = context.switchToHttp();
+    const req = http.getRequest<SessionHttpRequest>();
+    const res = http.getResponse<ServerResponse>();
+    const rawToken = parseCookie(req.headers.cookie, DEVICE_COOKIE_NAME);
+    try {
+      req.deviceAuth = await this.devices.resolveDevice(rawToken);
+    } catch (error) {
+      res.setHeader('Set-Cookie', clearDeviceCookie());
+      throw error;
     }
     return true;
   }

@@ -1,9 +1,12 @@
+import { jest } from '@jest/globals';
 import type { ExecutionContext } from '@nestjs/common';
+import type { ServerResponse } from 'node:http';
 import { SeerError } from '../common/errors/index.js';
 import { makeSessionContext } from '../../test/unit/identity-fakes.js';
-import type { IdentityRuntime, SessionContext } from './auth.types.js';
+import type { DeviceContext, IdentityRuntime, SessionContext } from './auth.types.js';
 import { REAUTH_WINDOW_MS } from './auth.constants.js';
-import { ReauthGuard, SessionGuard } from './session.guard.js';
+import { DeviceAuthGuard, ReauthGuard, SessionGuard } from './session.guard.js';
+import type { DeviceResetService } from './device-reset.service.js';
 import type { SessionService } from './session.service.js';
 import type { SessionHttpRequest } from './http.js';
 
@@ -121,5 +124,79 @@ describe('ReauthGuard', () => {
     } catch (error) {
       expect(error).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
     }
+  });
+});
+
+describe('DeviceAuthGuard', () => {
+  function deviceContextFor(
+    req: Partial<SessionHttpRequest>,
+  ): { context: ExecutionContext; setHeader: jest.Mock; request: SessionHttpRequest } {
+    const request = {
+      method: 'GET',
+      headers: {},
+      socket: { remoteAddress: '203.0.113.7' },
+      ...req,
+    } as SessionHttpRequest;
+    const setHeader = jest.fn();
+    const response = { headersSent: false, setHeader } as unknown as ServerResponse;
+    const context = {
+      switchToHttp: () => ({
+        getRequest: () => request,
+        getResponse: () => response,
+      }),
+    } as unknown as ExecutionContext;
+    return { context, setHeader, request };
+  }
+
+  function fakeDevices(
+    resolve: (token: string | undefined) => Promise<DeviceContext>,
+  ): DeviceResetService {
+    return { resolveDevice: resolve } as unknown as DeviceResetService;
+  }
+
+  it('attaches the resolved device and leaves cookies untouched on success', async () => {
+    const deviceContext = { device: { id: 'device-id' } } as DeviceContext;
+    const handler = jest.fn(async () => deviceContext);
+    const guard = new DeviceAuthGuard(fakeDevices(handler));
+    const { context, setHeader, request } = deviceContextFor({
+      method: 'POST',
+      headers: { cookie: 'other=1; __Host-seer_device=raw-device-token; x=2' },
+    });
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(handler).toHaveBeenCalledWith('raw-device-token');
+    expect(request.deviceAuth).toBe(deviceContext);
+    expect(setHeader).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing or invalid device cookie with 401 and clears __Host-seer_device', async () => {
+    for (const token of [undefined, 'bad-token']) {
+      const guard = new DeviceAuthGuard(
+        fakeDevices(async () => {
+          throw SeerError.fromCode('UNAUTHENTICATED');
+        }),
+      );
+      const headers = token === undefined ? {} : { cookie: `__Host-seer_device=${token}` };
+      const { context, setHeader } = deviceContextFor({ method: 'GET', headers });
+      await expect(guard.canActivate(context)).rejects.toMatchObject({
+        status: 401,
+        code: 'UNAUTHENTICATED',
+      });
+      expect(setHeader).toHaveBeenCalledWith(
+        'Set-Cookie',
+        '__Host-seer_device=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; HttpOnly; SameSite=Lax',
+      );
+    }
+  });
+
+  it('does not require a CSRF token on unsafe device requests', async () => {
+    const deviceContext = { device: { id: 'device-id' } } as DeviceContext;
+    const guard = new DeviceAuthGuard(fakeDevices(async () => deviceContext));
+    const { context, request } = deviceContextFor({
+      method: 'POST',
+      headers: { cookie: '__Host-seer_device=raw-device-token' },
+    });
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.deviceAuth).toBe(deviceContext);
   });
 });

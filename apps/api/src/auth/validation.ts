@@ -391,3 +391,99 @@ export function parsePasswordChangeBody(body: unknown): {
     newPassword: newPassword as string,
   };
 }
+
+const DEVICE_CREATE_FIELDS = ['name', 'platform'] as const;
+const DEVICE_NAME_MAX_CODE_POINTS = 64;
+const DEVICE_PLATFORM_MAX_CODE_POINTS = 100;
+const DEVICE_RESET_COMPLETE_FIELDS = ['newPassword'] as const;
+const DELETION_FIELDS = ['password', 'confirm'] as const;
+export const DELETION_CONFIRMATION = 'DELETE MY ACCOUNT';
+
+export interface ParsedDeviceCreate {
+  name: string;
+  platform: string;
+}
+
+// POST /trusted-devices body DeviceCreate { name 1-64, platform 1-100 }
+// (07-API-Contract.md section 8). Values are not echoed in field messages.
+export function parseDeviceCreateBody(body: unknown): ParsedDeviceCreate {
+  const fieldErrors: ErrorField[] = [];
+  const obj = ensureObject(body, fieldErrors);
+  rejectUnknownFields(obj, DEVICE_CREATE_FIELDS, fieldErrors);
+
+  const name = readString(obj, 'name', fieldErrors, true);
+  if (name !== undefined) {
+    const length = countCodePoints(name);
+    if (length < 1 || length > DEVICE_NAME_MAX_CODE_POINTS) {
+      fieldErrors.push({
+        path: 'name',
+        code: 'INVALID_FORMAT',
+        message: `Name must be 1-${String(DEVICE_NAME_MAX_CODE_POINTS)} characters.`,
+      });
+    }
+  }
+
+  const platform = readString(obj, 'platform', fieldErrors, true);
+  if (platform !== undefined) {
+    const length = countCodePoints(platform);
+    if (length < 1 || length > DEVICE_PLATFORM_MAX_CODE_POINTS) {
+      fieldErrors.push({
+        path: 'platform',
+        code: 'INVALID_FORMAT',
+        message: `Platform must be 1-${String(DEVICE_PLATFORM_MAX_CODE_POINTS)} characters.`,
+      });
+    }
+  }
+
+  if (fieldErrors.length > 0) throw validationFailed(fieldErrors);
+  return { name: name as string, platform: platform as string };
+}
+
+// POST /auth/device-reset/complete body DeviceResetComplete { newPassword }.
+// The D1 password-setting rule is applied separately with assertNewPassword so the field error
+// uses the generic password message on path newPassword.
+export function parseDeviceResetCompleteBody(body: unknown): { newPassword: string } {
+  const fieldErrors: ErrorField[] = [];
+  const obj = ensureObject(body, fieldErrors);
+  rejectUnknownFields(obj, DEVICE_RESET_COMPLETE_FIELDS, fieldErrors);
+  const newPassword = readString(obj, 'newPassword', fieldErrors, true);
+  if (fieldErrors.length > 0) throw validationFailed(fieldErrors);
+  return { newPassword: newPassword as string };
+}
+
+export interface ParsedDeletion {
+  password: string;
+  confirm: string;
+}
+
+// POST /profile/deletion body DeletionRequest { password, confirm } where confirm must equal
+// "DELETE MY ACCOUNT" exactly (07-API-Contract.md sections 7 and 8).
+export function parseDeletionBody(body: unknown): ParsedDeletion {
+  const fieldErrors: ErrorField[] = [];
+  const obj = ensureObject(body, fieldErrors);
+  rejectUnknownFields(obj, DELETION_FIELDS, fieldErrors);
+
+  const password = readString(obj, 'password', fieldErrors, true);
+  if (password !== undefined) {
+    const length = countCodePoints(password);
+    if (length < 1 || length > MAX_CANDIDATE_PASSWORD_CODE_POINTS) {
+      fieldErrors.push({
+        path: 'password',
+        code: 'INVALID_FORMAT',
+        message: `Password must be 1-${String(MAX_CANDIDATE_PASSWORD_CODE_POINTS)} characters.`,
+      });
+    }
+  }
+
+  const confirm = readString(obj, 'confirm', fieldErrors, true);
+  if (confirm !== undefined && confirm !== DELETION_CONFIRMATION) {
+    fieldErrors.push({
+      path: 'confirm',
+      code: 'CONFIRMATION_MISMATCH',
+      message: `Type ${DELETION_CONFIRMATION} to confirm.`,
+    });
+  }
+
+  if (fieldErrors.length > 0) throw validationFailed(fieldErrors);
+  return { password: password as string, confirm: confirm as string };
+}

@@ -11,7 +11,7 @@ import {
   requestMeta,
   testConfig,
 } from '../../test/unit/identity-fakes.js';
-import { REAUTH_WINDOW_MS, SESSION_IDLE_MS } from './auth.constants.js';
+import { DEVICE_TTL_MS, REAUTH_WINDOW_MS, SESSION_IDLE_MS } from './auth.constants.js';
 import { SessionService } from './session.service.js';
 import type { SessionContext } from './auth.types.js';
 
@@ -190,7 +190,7 @@ describe('SessionService', () => {
   });
 
   describe('getSessionView', () => {
-    it('returns the user, re-derived csrf, reauth expiry, session expiry and no reset banner', () => {
+    it('returns the user, re-derived csrf, reauth expiry, session expiry and no reset banner', async () => {
       const runtime = new FakeIdentityRuntime();
       const service = new SessionService(runtime);
       const now = runtime.nowValue;
@@ -201,7 +201,7 @@ describe('SessionService', () => {
         } as SessionContext['session'],
       });
 
-      const view = service.getSessionView(context);
+      const view = await service.getSessionView(context, requestMeta());
       expect(view).toEqual({
         user: context.user,
         csrfToken: context.csrfToken,
@@ -210,14 +210,104 @@ describe('SessionService', () => {
         pendingDeviceReset: null,
       });
 
-      const noReauth = service.getSessionView(
+      const noReauth = await service.getSessionView(
         makeSessionContext({
           session: {
             reauthenticatedAt: null,
           } as SessionContext['session'],
         }),
+        requestMeta(),
       );
       expect(noReauth.reauthenticatedUntil).toBeNull();
+    });
+
+    const RESET_ID = '55555555-5555-4555-8555-555555555555';
+    const DEVICE_ID = '66666666-6666-4666-8666-666666666666';
+    const requested = new Date('2026-06-01T10:00:00.000Z');
+    const effective = new Date(requested.getTime() + 48 * 3_600_000);
+    const expires = new Date(effective.getTime() + 7 * 86_400_000);
+
+    function resetRow(
+      overrides: Partial<{
+        status: 'PENDING' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
+        expires_at: Date;
+      }> = {},
+    ): Record<string, unknown> {
+      return {
+        id: RESET_ID,
+        user_id: USER_ID,
+        device_id: DEVICE_ID,
+        status: overrides.status ?? 'PENDING',
+        created_at: requested,
+        effective_at: effective,
+        expires_at: overrides.expires_at ?? expires,
+      };
+    }
+
+    it('shows the latest PENDING request as the reset banner', async () => {
+      const runtime = new FakeIdentityRuntime((text) => {
+        if (text.includes('FROM device_reset_requests')) return { rows: [resetRow()] };
+        return undefined;
+      });
+      const service = new SessionService(runtime);
+      const view = await service.getSessionView(makeSessionContext(), requestMeta());
+      expect(view.pendingDeviceReset).toEqual({
+        status: 'PENDING',
+        requestedAt: requested.toISOString(),
+        effectiveAt: effective.toISOString(),
+        expiresAt: expires.toISOString(),
+      });
+      expect(runtime.auditWithinTxEvents).toHaveLength(0);
+    });
+
+    it('returns null for the banner when the latest request is closed', async () => {
+      const runtime = new FakeIdentityRuntime((text) => {
+        if (text.includes('FROM device_reset_requests')) {
+          return { rows: [resetRow({ status: 'CANCELLED' })] };
+        }
+        return undefined;
+      });
+      const service = new SessionService(runtime);
+      const view = await service.getSessionView(makeSessionContext(), requestMeta());
+      expect(view.pendingDeviceReset).toBeNull();
+      expect(runtime.queries.some((q) => q.text.includes("SET status = 'EXPIRED'"))).toBe(false);
+      expect(runtime.auditWithinTxEvents).toHaveLength(0);
+    });
+
+    it('lazily marks an expired PENDING request EXPIRED, audits it and hides the banner', async () => {
+      let expired = false;
+      const defaultNow = Date.UTC(2026, 5, 1, 12, 0, 0);
+      const runtime = new FakeIdentityRuntime((text) => {
+        if (text.includes('FROM device_reset_requests')) {
+          return {
+            rows: [
+              resetRow({
+                status: expired ? 'EXPIRED' : 'PENDING',
+                expires_at: new Date(defaultNow - 60_000),
+              }),
+            ],
+          };
+        }
+        if (text.includes("SET status = 'EXPIRED'")) {
+          expired = true;
+          return { rows: [{ ...resetRow({ status: 'EXPIRED' }) }] };
+        }
+        return undefined;
+      });
+      const service = new SessionService(runtime);
+      const meta = requestMeta();
+      const view = await service.getSessionView(makeSessionContext(), meta);
+      expect(view.pendingDeviceReset).toBeNull();
+      expect(runtime.auditWithinTxEvents).toEqual([
+        expect.objectContaining({
+          action: 'auth.device_reset.expire',
+          targetType: 'device_reset_request',
+          actorId: USER_ID,
+          targetId: RESET_ID,
+          outcome: 'SUCCESS',
+          requestId: meta.requestId,
+        }),
+      ]);
     });
   });
 
@@ -413,6 +503,122 @@ describe('SessionService', () => {
         requestMeta(),
       );
       expect(otherCookie).toEqual({ clearedDeviceCookie: false });
+    });
+
+    it('marks the caller device current in GET /trusted-devices when its cookie matches', async () => {
+      const deviceId = '44444444-4444-4444-8444-444444444444';
+      const token = 'matching-device-token';
+      const runtime = new FakeIdentityRuntime((text) => {
+        if (text.includes('SELECT id, name, platform, token_hash')) {
+          return {
+            rows: [
+              {
+                id: deviceId,
+                name: 'Phone',
+                platform: 'iOS',
+                token_hash: hashToken(token),
+                last_used_at: new Date('2026-06-01T10:00:00.000Z'),
+                expires_at: new Date('2026-09-01T10:00:00.000Z'),
+              },
+            ],
+          };
+        }
+        return undefined;
+      });
+      const service = new SessionService(runtime);
+      const current = await service.listDevices(makeSessionContext(), token);
+      expect(current.items[0]?.current).toBe(true);
+      const other = await service.listDevices(makeSessionContext(), 'another-token');
+      expect(other.items[0]?.current).toBe(false);
+      const none = await service.listDevices(makeSessionContext());
+      expect(none.items[0]?.current).toBe(false);
+    });
+
+    it('creates a trusted device: validates the body, stores only the token hash, expires in 90 days and audits', async () => {
+      const deviceId = '44444444-4444-4444-8444-444444444444';
+      let insertedRow:
+        | {
+            id: string;
+            name: string;
+            platform: string;
+            last_used_at: Date;
+            expires_at: Date;
+          }
+        | undefined;
+      const runtime = new FakeIdentityRuntime((text, values) => {
+        if (text.includes('INSERT INTO trusted_devices')) {
+          const now = values[4] as Date;
+          const expiresAt = values[5] as Date;
+          insertedRow = {
+            id: deviceId,
+            name: values[1] as string,
+            platform: values[2] as string,
+            last_used_at: now,
+            expires_at: expiresAt,
+          };
+          return { rows: [insertedRow] };
+        }
+        return undefined;
+      });
+      const service = new SessionService(runtime);
+      const meta = requestMeta();
+
+      const { result, deviceToken } = await service.createDevice(
+        makeSessionContext(),
+        { name: 'Phone', platform: 'iOS' },
+        meta,
+      );
+
+      expect(deviceToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      const insert = runtime.queries.find((q) => q.text.includes('INSERT INTO trusted_devices'));
+      expect(insert?.values[0]).toBe(USER_ID);
+      expect(insert?.values[1]).toBe('Phone');
+      expect(insert?.values[2]).toBe('iOS');
+      expect(Buffer.from(insert?.values[3] as Buffer).equals(hashToken(deviceToken))).toBe(true);
+      expect(insert?.values[3]).not.toBe(deviceToken);
+      expect((insert?.values[4] as Date).getTime()).toBe(runtime.nowValue);
+      expect((insert?.values[5] as Date).getTime()).toBe(runtime.nowValue + DEVICE_TTL_MS);
+      expect(result).toEqual({
+        id: deviceId,
+        name: 'Phone',
+        platform: 'iOS',
+        current: true,
+        lastUsedAt: new Date(runtime.nowValue).toISOString(),
+        expiresAt: new Date(runtime.nowValue + DEVICE_TTL_MS).toISOString(),
+      });
+      expect(runtime.auditWithinTxEvents).toEqual([
+        expect.objectContaining({
+          action: 'auth.trusted_device.create',
+          targetType: 'trusted_device',
+          actorId: USER_ID,
+          targetId: deviceId,
+          outcome: 'SUCCESS',
+          requestId: meta.requestId,
+          metadata: { scope: 'trusted_device' },
+        }),
+      ]);
+      expect(insertedRow?.expires_at.getTime()).toBe(runtime.nowValue + DEVICE_TTL_MS);
+    });
+
+    it('rejects invalid DeviceCreate bodies with 422 and creates nothing', async () => {
+      const runtime = new FakeIdentityRuntime();
+      const service = new SessionService(runtime);
+      for (const body of [
+        { name: '', platform: 'iOS' },
+        { name: 'x'.repeat(65), platform: 'iOS' },
+        { name: 'Phone', platform: '' },
+        { name: 'Phone', platform: 'p'.repeat(101) },
+        { name: 'Phone' },
+        { name: 'Phone', platform: 'iOS', extra: true },
+        null,
+      ]) {
+        const error = await expectSeerError(
+          service.createDevice(makeSessionContext(), body, requestMeta()),
+        );
+        expect(error.status).toBe(422);
+        expect(error.code).toBe('VALIDATION_FAILED');
+      }
+      expect(runtime.txCount).toBe(0);
     });
   });
 

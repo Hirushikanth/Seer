@@ -51,7 +51,7 @@ Diff scope vs `origin/main`: `apps/worker/**`, one API integration spec, `apps/w
 - `npm run db:check-pg16`: 5 migrations, `SCHEMA VERIFY OK` (22 policies), `SCHEMA PARITY OK`, roles, negative migrate P3018/42P07 (see §6 note 3).
 - `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities.
 
-**CI has not run on these commits.** Worker-integration CI wiring is NOT done (workspace script exists; `.github/workflows/ci.yml` was outside lane scope and unchanged) — a follow-up decision at the push gate.
+**CI has not run on these commits.** Worker-integration CI wiring is NOT done at verification time (workspace script exists; `.github/workflows/ci.yml` was outside lane scope and unchanged) — a follow-up decision at the push gate. At the push gate the maintainer approved wiring it: an additive `worker-integration` job was added. The same gate corrected a leftover from the schema-amendment lane: its scope excluded `ci.yml`, so the existing `schema-suite` job's grep gate still said `187` while the suite now reports `190` — caught before any red run, and the maintainer authorized the `187`→`190` correction together with the wiring. The first CI run on the pushed commits executes the corrected gate and the new job.
 
 ## 5. Recorded decisions (rulings 1–15 from verification)
 
@@ -61,7 +61,7 @@ Diff scope vs `origin/main`: `apps/worker/**`, one API integration spec, `apps/w
 
 | Item | Owner | Target |
 |---|---|---|
-| Worker integration suite not wired into CI (workspace script only; workflow change was outside lane scope) | Orchestrator + owner (CI change needs a gate) | At or before the M4 push / M5 |
+| ~~Worker integration suite not wired into CI~~ — **closed at the push gate**: maintainer approved the additive `worker-integration` job in `.github/workflows/ci.yml`; the same gate authorized the `schema-suite` `187`→`190` grep correction (left by the schema-amendment lane, caught before any red run); first CI run executes both | Orchestrator + owner | Done at M4 push gate |
 | M5 report surfaces: net-worth + exchange-difference line (−LKR 1,000), January-report rate display, February-recalculation MANUAL label, Budget DTO rate/date/source fields | Plan (M5 is Reporting) | M5 |
 | No API surface for FX clearing balances / exchange difference | Plan | M5 dashboard/reports |
 | `MoneyInput` 4-decimal cap (rates can't use it); promote shared `ConfirmDialog`/`MutationErrorAlert`; "Over limit" copy test | Engineering backlog | Next foundation/polish pass |
@@ -71,6 +71,6 @@ Diff scope vs `origin/main`: `apps/worker/**`, one API integration spec, `apps/w
 
 ## 7. Open items before M4 can be signed off
 
-1. Push `main` to `origin` (owner gate; carries the M3 docs commit + 7 M4 commits + this record) and verify CI green on all six jobs from the run logs — the first CI run against the amended schema (22 policies, 5 migrations) and the enlarged suites; note the worker integration suite will NOT run in CI yet (follow-up above).
-2. Optional owner decision at the gate: wire the worker integration suite into CI now (a `.github/workflows/ci.yml` change — normally gated) or defer to M5.
+1. Push `main` to `origin` (owner gate; carries the M3 docs commit + 7 M4 commits + this record + the CI wiring and docs commits) and verify CI green on all seven jobs from the run logs — the first CI run against the amended schema (22 policies, 5 migrations), the enlarged suites, the corrected `schema-suite` 190 gate and the new `worker-integration` job.
+2. **Decided at the push gate:** owner approved wiring the worker integration suite into CI now (additive `worker-integration` job) and authorized the `schema-suite` gate correction `187`→`190` in the same gate.
 3. No other blockers; §6 deferrals do not gate M4 sign-off.

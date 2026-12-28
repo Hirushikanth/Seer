@@ -18,6 +18,17 @@ export interface Argon2Config {
   readonly permitWaitMs: number;
 }
 
+// Current legal document versions served by GET /api/v1/meta/legal and required by
+// POST /api/v1/auth/signup. The privacy notice draft carries "Version: 0.1 (draft, not
+// published)" (docs/compliance/12-Privacy-Notice-Draft-v0.1.md); there is no published terms
+// document yet, so both default to the same explicit draft marker until owner/legal review
+// publishes them. Override with TERMS_VERSION / PRIVACY_NOTICE_VERSION (1-32 characters, the
+// schema's users.terms_version / privacy_notice_version limit).
+export const LEGAL_VERSION_DEFAULTS = {
+  termsVersion: '0.1-draft',
+  privacyNoticeVersion: '0.1-draft',
+} as const;
+
 export interface ApiConfig {
   readonly appOrigin: string;
   readonly sessionServerKey: string;
@@ -25,6 +36,8 @@ export interface ApiConfig {
   readonly rateLimitHmacKey: string;
   readonly argon2: Argon2Config;
   readonly port: number;
+  readonly termsVersion: string;
+  readonly privacyNoticeVersion: string;
 }
 
 export class ConfigError extends Error {
@@ -122,18 +135,57 @@ export function loadApiConfig(env: Env = process.env): ApiConfig {
     permitWaitMs: readInt(env, 'ARGON2_PERMIT_WAIT_MS', ARGON2_DEFAULTS.permitWaitMs, 0, 60_000, issues),
   };
   const port = readInt(env, 'PORT', 3000, 1, 65_535, issues);
+  const termsVersion = readVersion(
+    env,
+    'TERMS_VERSION',
+    LEGAL_VERSION_DEFAULTS.termsVersion,
+    issues,
+  );
+  const privacyNoticeVersion = readVersion(
+    env,
+    'PRIVACY_NOTICE_VERSION',
+    LEGAL_VERSION_DEFAULTS.privacyNoticeVersion,
+    issues,
+  );
 
   if (
     issues.length > 0 ||
     appOrigin === undefined ||
     sessionServerKey === undefined ||
     recoveryPepper === undefined ||
-    rateLimitHmacKey === undefined
+    rateLimitHmacKey === undefined ||
+    termsVersion === undefined ||
+    privacyNoticeVersion === undefined
   ) {
     throw new ConfigError(issues.length > 0 ? issues : ['unknown configuration error']);
   }
 
-  return { appOrigin, sessionServerKey, recoveryPepper, rateLimitHmacKey, argon2, port };
+  return {
+    appOrigin,
+    sessionServerKey,
+    recoveryPepper,
+    rateLimitHmacKey,
+    argon2,
+    port,
+    termsVersion,
+    privacyNoticeVersion,
+  };
+}
+
+function readVersion(
+  env: Env,
+  name: string,
+  fallback: string,
+  issues: string[],
+): string | undefined {
+  const raw = env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const length = [...raw].length;
+  if (length < 1 || length > 32) {
+    issues.push(`${name} must be between 1 and 32 characters (got ${length})`);
+    return undefined;
+  }
+  return raw;
 }
 
 let cachedConfig: ApiConfig | undefined;

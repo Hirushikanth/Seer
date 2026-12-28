@@ -358,11 +358,11 @@ Counters live in `auth_rate_limits(scope, key_hash, window_start, count, blocked
 
 **History search (`GET /transactions`).** All filters combine with AND. `from` and `to` are inclusive effective-date bounds (`from <= to`, `to` not in the future). `accountId`, `categoryId` (includes subcategories) and `tagId` must be owned; a foreign or missing ID returns 404. `currency` is required with `minAmount`/`maxAmount`; amounts are non-negative and compare absolute account-posting amounts in that currency; a transaction matches if any account posting matches; `minAmount <= maxAmount`. `q` is trimmed NFC, at most 120 characters, literal and case-insensitive with `%`, `_` and backslash escaped, matched against payee, notes, category names and tag names (OR across those four fields; no user wildcards or full-text syntax). Results contain only the user's posted transactions. `limit` 1–100 (default 50); `cursor` is opaque for `(effective_date DESC, posted_at DESC, id DESC)`. Invalid cursor → 400 `INVALID_CURSOR`; other invalid query values → 422 `VALIDATION_FAILED`/`DATE_OUT_OF_RANGE`.
 
-**Budgets.** `month` is the first day of a calendar month; `GET /budgets?month=` and `GET /dashboard?month=` default to the current month in the user's time zone. `categoryId: null` is the overall budget; non-null must be an active owned `EXPENSE` category (404/422 `CATEGORY_KIND_MISMATCH`; archived → 409 `CATEGORY_ARCHIVED`). `limit` is positive and fits the currency's decimals; `currency` defaults to the reporting currency. One budget per `(user, month, category)`; duplicates → 409 `BUDGET_EXISTS`. `PATCH` changes only `limit` and `currency`; an archived-category budget is read-only (409 `CATEGORY_ARCHIVED`). Progress converts net expense (expenses minus refunds, excluding income and transfers) to the budget currency; missing rates leave `uncovered` amounts flagged and never invent a total. `state` is `OK` below 80%, `NEAR` at or above 80% and below 100%, and `OVER` at or above 100%; negative net spending shows 0%. `percentUsed` is a decimal string percentage rounded half-up to at most 2 decimal places.
+**Budgets.** `month` is the first day of a calendar month; `GET /budgets?month=` and `GET /dashboard?month=` default to the current month in the user's time zone. `categoryId: null` is the overall budget; non-null must be an active owned `EXPENSE` category (404/422 `CATEGORY_KIND_MISMATCH`; archived → 409 `CATEGORY_ARCHIVED`). `limit` is positive and fits the currency's decimals; `currency` defaults to the reporting currency. One budget per `(user, month, category)`; duplicates → 409 `BUDGET_EXISTS`. `PATCH` changes only `limit` and `currency`; an archived-category budget is read-only (409 `CATEGORY_ARCHIVED`). Progress converts net expense (expenses minus refunds, excluding income and transfers) to the budget currency; missing rates leave `uncovered` amounts flagged and never invent a total. `limitConversion` converts `limit` to the reporting currency at the latest available rate with its date and source, and is `null` when the currencies match or no rate exists; `ratesUsed` lists the rate rows used converting that budget's spending. `state` is `OK` below 80%, `NEAR` at or above 80% and below 100%, and `OVER` at or above 100%; negative net spending shows 0%. `percentUsed` is a decimal string percentage rounded half-up to at most 2 decimal places.
 
 **Rates.** `GET /rates?base&quote&date` requires distinct supported `base`/`quote` (base = quote → 422), and a date in the allowed rate range. It returns the most recent rate on or before `date`, with the user's manual rate winning a same-date tie; if no rate exists on or before the date it returns 404 `RATE_NOT_FOUND` and never invents a conversion. `POST /rates/manual` requires distinct supported currencies, positive `rate` with at most 10 decimals, and a date in range; duplicate own `(base, quote, date)` → 409 `RATE_EXISTS`. Manual rates are private to the owner; `GET /rates/manual` returns only them; deleting a missing/foreign ID returns 404.
 
-**Reports.** `from` and `to` are inclusive dates within `2000-01-01`..local today with `from <= to`; invalid → 422 `DATE_OUT_OF_RANGE`/`VALIDATION_FAILED`. `interval` is `day`, `week` (ISO week starting Monday), `month` or `year`; default `month`. Periods are chronological, clipped to the requested range. Reports use the effective-date and valuation policy in PRD section 10; a `Total` with missing rates lists them in `uncovered` and has `amount: null` when nothing can be converted; `ratesUsed` lists the rate rows actually used. Income is the negated sum of income-category postings, expenses are expense-category postings net of refunds, net cash flow is income minus expenses, and exchange difference is the reporting value of FX clearing accounts.
+**Reports.** `from` and `to` are inclusive dates within `2000-01-01`..local today with `from <= to`; invalid → 422 `DATE_OUT_OF_RANGE`/`VALIDATION_FAILED`. `interval` is `day`, `week` (ISO week starting Monday), `month` or `year`; default `month`. Periods are chronological, clipped to the requested range. Reports use the effective-date and valuation policy in PRD section 10; a `Total` with missing rates lists them in `uncovered` and has `amount: null` when nothing can be converted; `ratesUsed` lists the rate rows actually used. `Dashboard.ratesUsed` lists the rate rows used for its aggregate Totals, and each `Budget.ratesUsed` lists the rate rows used for its `spent`. Income is the negated sum of income-category postings, expenses are expense-category postings net of refunds, net cash flow is income minus expenses, and exchange difference is the reporting value of FX clearing accounts.
 
 **Settings, export and deletion.** `PATCH /settings` accepts at least one of `reportingCurrency` (one of the 10 supported codes), `timeZone` (valid IANA identifier, at most 64 characters) or `preferences`; unknown fields → 422. `preferences` merges by field: `dateFormat` is `YYYY-MM-DD`, `DD/MM/YYYY` or `MM/DD/YYYY`; `numberFormat` is `1,234.56`, `1.234,56` or `1 234,56`; `theme` is `system`, `light` or `dark`; `defaultAccountId` is an owned account UUID or `null`. `POST /profile/export` requires `format` `json` or `csv`. `json` returns one UTF-8 JSON document of the user's owned data, including rate rows used; `csv` returns a ZIP attachment of CSV files with formula injection neutralised. Both set `Content-Disposition: attachment` and `Cache-Control: no-store` and write `privacy.export`; exports contain no password/session/token hashes. `POST /profile/deletion` requires `password` (current password, else 401 `INVALID_CREDENTIALS`), recent reauthentication within 15 minutes (else 403 `REAUTH_REQUIRED`) and `confirm` exactly `DELETE MY ACCOUNT` (else 422 `VALIDATION_FAILED`); success returns 202 `Deletion` and clears the cookies.
 
@@ -829,10 +829,12 @@ interface Budget {
   categoryId: Uuid | null;
   limit: PositiveMoney;
   currency: Currency;
+  limitConversion: Valuation | null;
   spent: Money;
   percentUsed: string; // decimal percentage, at most 2 decimals, e.g. "83.33"
   state: BudgetState;
   uncovered: UncoveredAmount[];
+  ratesUsed: Rate[];
 }
 
 interface BudgetList {
@@ -880,6 +882,7 @@ interface Dashboard {
   spendingByCategory: CategoryTotal[];
   recent: Transaction[];
   budgets: Budget[];
+  ratesUsed: Rate[];
 }
 
 interface CategoryTotal {
@@ -5367,6 +5370,10 @@ components:
           $ref: '#/components/schemas/PositiveMoney'
         currency:
           $ref: '#/components/schemas/Currency'
+        limitConversion:
+          anyOf:
+            - $ref: '#/components/schemas/Valuation'
+            - type: 'null'
         spent:
           $ref: '#/components/schemas/Money'
         percentUsed:
@@ -5379,16 +5386,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UncoveredAmount'
+        ratesUsed:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rate'
       required:
         - id
         - month
         - categoryId
         - limit
         - currency
+        - limitConversion
         - spent
         - percentUsed
         - state
         - uncovered
+        - ratesUsed
     BudgetList:
       type: object
       properties:
@@ -5505,6 +5518,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Budget'
+        ratesUsed:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rate'
       required:
         - accounts
         - netWorth
@@ -5515,6 +5532,7 @@ components:
         - spendingByCategory
         - recent
         - budgets
+        - ratesUsed
     CategoryTotal:
       type: object
       properties:

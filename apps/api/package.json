@@ -9,7 +9,9 @@
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "NODE_OPTIONS=--experimental-vm-modules jest"
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest",
+    "test:integration": "bash test/integration/run.sh",
+    "test:integration:jest": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.integration.config.cjs --runInBand"
   },
   "dependencies": {
     "@nestjs/common": "12.7.6",

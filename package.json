@@ -9,7 +9,8 @@
     "npm": ">=11.21.3"
   },
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "db"
   ],
   "scripts": {
     "build": "npm run build --workspaces",
@@ -21,7 +22,18 @@
     "dev:api": "npm run dev --workspace apps/api",
     "dev:worker": "npm run dev --workspace apps/worker",
     "db:up": "docker compose up -d postgres",
-    "db:down": "docker compose down"
+    "db:down": "docker compose down",
+    "db:generate": "npm run generate --workspace @seer/db",
+    "db:migrate": "npm run migrate:deploy --workspace @seer/db",
+    "db:migrate:status": "npm run migrate:status --workspace @seer/db",
+    "db:verify": "npm run verify:schema --workspace @seer/db",
+    "db:provision-roles": "npm run provision:roles --workspace @seer/db",
+    "db:verify-roles": "npm run verify:roles --workspace @seer/db",
+    "db:check-pg16": "bash db/scripts/run-pg16-db-checks.sh"
+  },
+  "overrides": {
+    "effect": "3.22.1",
+    "mysql2": "3.25.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

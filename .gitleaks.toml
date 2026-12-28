@@ -1,0 +1,7 @@
+# Gitleaks configuration (pinned tool: v8.30.1, see .github/workflows/ci.yml).
+# Extends the upstream default ruleset (hundreds of provider/credential rules plus generic API keys).
+# No project-specific allowlists are enabled: the repository contains only local-only placeholder
+# credentials in .env.example and disposable-container passwords in test scripts, which the default
+# ruleset does not match. Add allowlists only with a comment and an owner review.
+[extend]
+useDefault = true

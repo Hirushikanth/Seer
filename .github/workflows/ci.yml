@@ -1,0 +1,259 @@
+name: CI
+
+# Deliberate triggers only: CI runs on pushes to main (after review/merge) and on demand.
+# Feature branches and pull requests do not trigger it. Never add a pull_request trigger.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One run per ref; a newer push/dispatch to main supersedes an in-flight run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: every job only reads the repository.
+permissions:
+  contents: read
+
+env:
+  # Pinned scanner releases (checksums verified in the scans job)
+  OSV_SCANNER_VERSION: 2.8.1
+  GITLEAKS_VERSION: 8.30.1
+
+jobs:
+  static:
+    name: Static - lint, typecheck, build, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # actions/setup-node v7.2.0; Node version is read from .nvmrc (26.15.1)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install workspace dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Lint (ESLint flat config, all workspaces)
+        run: npm run lint
+      - name: Typecheck (TypeScript strict, all workspaces)
+        run: npm run typecheck
+      - name: Build (NestJS API, Vite web, worker, Prisma client generation)
+        run: npm run build
+      - name: Unit tests (Jest API, Vitest web/worker, node:test db)
+        run: npm test
+
+  schema-suite:
+    name: Schema suite 187 assertions - fresh PostgreSQL 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # Fresh cluster per job: the five role names are cluster-wide.
+      postgres:
+        image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084 # postgres:16 (16.16)
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: seer_schema
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d seer_schema"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # actions/setup-node v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+      - name: Install schema harness dependencies
+        working-directory: schema
+        run: npm ci --no-audit --no-fund
+      - name: Load schema/seer-v0.2.sql and run 187 assertions on PostgreSQL 16
+        working-directory: schema
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/seer_schema
+        run: |
+          set -euo pipefail
+          npm run test:pg | tee pg16-schema-suite.log
+          grep -q '^RESULT passed=187 failed=0$' pg16-schema-suite.log
+
+  concurrency-suite:
+    name: Concurrency suite 16 checks - fresh PostgreSQL 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # A separate job gets its own fresh postgres:16 container/cluster (role names are cluster-wide).
+      postgres:
+        image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084 # postgres:16 (16.16)
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: seer_concurrency
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d seer_concurrency"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # actions/setup-node v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+      - name: Install schema harness dependencies
+        working-directory: schema
+        run: npm ci --no-audit --no-fund
+      - name: Load schema/seer-v0.2.sql and run 16 multi-session checks on PostgreSQL 16
+        working-directory: schema
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/seer_concurrency
+        run: |
+          set -euo pipefail
+          npm run test:concurrency | tee pg16-concurrency-suite.log
+          grep -q '^RESULT passed=16 failed=0$' pg16-concurrency-suite.log
+
+  migrations:
+    name: Migrations, schema parity and role provisioning - PostgreSQL 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      # Empty database where the hand-written SQL migrations are applied by `prisma migrate deploy`.
+      postgres-migrated:
+        image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084 # postgres:16 (16.16)
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: seer_migrated
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d seer_migrated"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      # Second fresh cluster (separate container, so roles can be created again) for the canonical schema.
+      postgres-canonical:
+        image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084 # postgres:16 (16.16)
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: seer_canonical
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d seer_canonical"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      MIGRATED_URL: postgres://postgres:postgres@127.0.0.1:5432/seer_migrated
+      CANONICAL_URL: postgres://postgres:postgres@127.0.0.1:5433/seer_canonical
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # actions/setup-node v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install workspace dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Apply hand-written SQL migrations to the empty PostgreSQL 16 database
+        run: |
+          set -euo pipefail
+          DATABASE_URL="$MIGRATED_URL" npm run db:migrate
+          DATABASE_URL="$MIGRATED_URL" npm run db:migrate:status
+      - name: Verify migrated schema objects, grants, RLS, roles and seed data
+        run: DATABASE_URL="$MIGRATED_URL" npm run db:verify
+      - name: Load canonical schema/seer-v0.2.sql into the second fresh cluster
+        run: node db/scripts/load-sql.mjs "$CANONICAL_URL" schema/seer-v0.2.sql
+      - name: Prove migrated schema equals canonical Appendix A schema
+        run: node db/scripts/compare-schema.mjs "$MIGRATED_URL" "$CANONICAL_URL"
+      - name: Provision runtime login roles and verify membership, attributes and connections
+        env:
+          # Disposable values for this CI database only; never shared with any real environment.
+          SEER_APP_USER_PASSWORD: ci-disposable-app-user-password
+          SEER_APP_AUTH_PASSWORD: ci-disposable-app-auth-password
+          SEER_LIFECYCLE_WORKER_PASSWORD: ci-disposable-lifecycle-worker-password
+          SEER_ERASER_PASSWORD: ci-disposable-eraser-password
+          SEER_AUDIT_MAINTENANCE_PASSWORD: ci-disposable-audit-maintenance-password
+        run: |
+          set -euo pipefail
+          OWNER_DATABASE_URL="$MIGRATED_URL" npm run db:provision-roles
+          OWNER_DATABASE_URL="$MIGRATED_URL" SEER_VERIFY_LOGIN_CONNECTIONS=1 npm run db:verify-roles
+      - name: Migrations fail deterministically on a non-empty database without migration history
+        run: |
+          set -euo pipefail
+          if DATABASE_URL="$CANONICAL_URL" npm run db:migrate > migrate-negative.log 2>&1; then
+            echo "ERROR: prisma migrate deploy unexpectedly succeeded on a non-empty database" >&2
+            exit 1
+          fi
+          tail -n 12 migrate-negative.log
+          grep -q 'P3005' migrate-negative.log
+
+  scans:
+    name: Scans - dependencies, secrets, Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # actions/checkout v7.0.1; full history so gitleaks scans every commit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      # actions/setup-node v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # actions/setup-python v7.1.0 (Python 3.12 for Semgrep)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Install root and schema dependencies
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm --prefix schema ci --no-audit --no-fund
+      - name: Dependency scanning - npm audit (production gate and high-severity gate)
+        run: |
+          set -euo pipefail
+          npm audit --omit=dev --audit-level=high
+          npm --prefix schema audit --omit=dev --audit-level=high
+          npm audit --audit-level=high
+      - name: Dependency scanning - OSV-Scanner v2.8.1 over both lockfiles
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/osv-scanner \
+            "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f  /tmp/osv-scanner" | sha256sum -c -
+          chmod +x /tmp/osv-scanner
+          /tmp/osv-scanner --version
+          /tmp/osv-scanner scan source --config osv-scanner.toml \
+            --lockfile package-lock.json --lockfile schema/package-lock.json
+      - name: Secret scanning - gitleaks v8.30.1 (git history and working tree)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks version
+          /tmp/gitleaks detect --source . --config .gitleaks.toml --no-banner --redact
+          /tmp/gitleaks dir . --config .gitleaks.toml --no-banner --redact
+      - name: Static application security testing - Semgrep 1.190.0 custom rules (Prisma raw calls, SQL role concatenation)
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/semgrep-venv"
+          "$RUNNER_TEMP/semgrep-venv/bin/pip" install --no-cache-dir --disable-pip-version-check semgrep==1.190.0
+          "$RUNNER_TEMP/semgrep-venv/bin/semgrep" --version
+          "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan --config semgrep/prisma-security.yml \
+            --error --metrics=off --disable-version-check apps db

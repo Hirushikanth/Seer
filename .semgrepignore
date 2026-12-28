@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+.vite/
+db/generated/
+schema/
+docs/
+archive/
+semgrep/tests/

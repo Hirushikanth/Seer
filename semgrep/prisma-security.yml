@@ -1,0 +1,70 @@
+rules:
+  - id: seer-prisma-query-raw-unsafe
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Do not use $queryRawUnsafe or $executeRawUnsafe (docs/08-Security-and-Testing-Strategy.md
+      section 5). Use the tagged templates $queryRaw / $executeRaw with bound parameters, or
+      Prisma.sql with bound values. Raw SQL must never be assembled by string concatenation.
+    metadata:
+      category: security
+      technology: [prisma, postgresql]
+      references:
+        - docs/08-Security-and-Testing-Strategy.md#5-test-strategy
+    pattern-either:
+      - pattern: $CLIENT.$queryRawUnsafe(...)
+      - pattern: $CLIENT.$executeRawUnsafe(...)
+
+  - id: seer-prisma-raw-untrusted
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Do not pass non-literal input to Prisma.raw (docs/08-Security-and-Testing-Strategy.md
+      section 5). Prisma.raw inlines text verbatim into SQL; interpolate values with bound
+      parameters instead. Only constant string literals are allowed.
+    metadata:
+      category: security
+      technology: [prisma, postgresql]
+      references:
+        - docs/08-Security-and-Testing-Strategy.md#5-test-strategy
+    patterns:
+      - pattern: Prisma.raw($ARG)
+      - pattern-not: Prisma.raw("...")
+      - pattern-not: Prisma.raw('...')
+      - pattern-not: Prisma.raw(`...`)
+
+  - id: seer-sql-unsafe-role-concatenation
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Do not build SET ROLE / SET LOCAL ROLE / SET app.user_id by template interpolation or string
+      concatenation (docs/08-Security-and-Testing-Strategy.md section 5). SET ROLE cannot take a
+      bound parameter: use a fixed literal statement from a closed role whitelist, and set the user
+      id inside the transaction with SELECT set_config('app.user_id', $1, true).
+    metadata:
+      category: security
+      technology: [postgresql]
+      references:
+        - docs/08-Security-and-Testing-Strategy.md#4-authorization-and-data-isolation
+    pattern-regex: >-
+      (?i)SET\s+(LOCAL\s+|SESSION\s+)?(ROLE|AUTHORIZATION)\s+['"`]?\s*(\$\{|\+\s*[A-Za-z_$(])
+    paths:
+      exclude:
+        - "semgrep/tests/**"
+
+  - id: seer-sql-unsafe-user-context-concatenation
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Do not build SET app.user_id by template interpolation or string concatenation. Bind the
+      verified session user id in the transaction with SELECT set_config('app.user_id', $1, true).
+    metadata:
+      category: security
+      technology: [postgresql]
+      references:
+        - docs/08-Security-and-Testing-Strategy.md#4-authorization-and-data-isolation
+    pattern-regex: >-
+      (?i)SET\s+(LOCAL\s+)?app\.user_id\s*(=|TO)\s*['"`]?\s*(\$\{|\+\s*[A-Za-z_$(])
+    paths:
+      exclude:
+        - "semgrep/tests/**"

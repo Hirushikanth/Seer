@@ -1,0 +1,28 @@
+# OSV-Scanner configuration (pinned tool: v2.8.1, see .github/workflows/ci.yml).
+#
+# Production dependencies are gated without exceptions: `npm audit --omit=dev --audit-level=high`
+# passes and only schema/package-lock.json + the workspace runtime graph are shipped.
+# The six advisories below are all MEDIUM severity in dev-only tooling that is pulled in by the
+# Jest test runner (glob 10.5.0 / glob 13.0.7 / minimatch 9.0.9 / minimatch 10.2.6). The patched
+# versions are major releases (glob 14, minimatch 11) that the current Jest line does not declare
+# compatible; track them when Jest upgrades. Each ignore expires so the exception cannot silently
+# outlive 2027-03-31.
+[[IgnoredVulns]]
+id = "GHSA-3g3m-2fjr-6pw4"
+ignoreUntil = 2027-03-31
+reason = "Dev-only: glob 10.5.0 via jest/test-exclude; not in runtime dependencies."
+
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+ignoreUntil = 2027-03-31
+reason = "Dev-only: glob 13.0.7 via jest; not in runtime dependencies."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-31
+reason = "Dev-only: minimatch 9.0.9/10.2.6 via jest/glob; not in runtime dependencies."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+ignoreUntil = 2027-03-31
+reason = "Dev-only: minimatch 9.0.9/10.2.6 via jest/glob; not in runtime dependencies."

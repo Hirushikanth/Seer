@@ -15,6 +15,9 @@ export default tseslint.config(
       'docs/**',
       'schema/**',
       'archive/**',
+      'db/generated/**',
+      'db/prisma/migrations/**',
+      'semgrep/tests/**',
     ],
   },
   js.configs.recommended,
@@ -26,7 +29,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/api/**/*.ts', 'apps/worker/**/*.ts'],
+    files: ['apps/api/**/*.ts', 'apps/worker/**/*.ts', 'db/**/*.ts'],
     languageOptions: {
       globals: { ...globals.node },
     },

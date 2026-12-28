@@ -1,0 +1,440 @@
+// Seer database schema (Prisma 7) — generated from the migrated PostgreSQL 16 schema with
+// `prisma db pull` and normalised so that `prisma validate` / `prisma generate` succeed.
+//
+// The canonical schema is schema/seer-v0.2.sql (Appendix A of docs/04-Database-Design.md) and
+// is applied by the hand-written SQL migrations in prisma/migrations. Prisma does not own the
+// DDL: composite ownership foreign keys, deferred constraints, partial and NULLS NOT DISTINCT
+// indexes, check constraints, triggers, row-level security and role grants live in SQL only.
+// Prisma is used for typed CRUD and `prisma migrate deploy`; never run `prisma migrate dev`
+// against the role-bearing migrations (see docs/15-Database-Migrations-and-CI.md).
+//
+// Notes on introspection normalisation:
+// - corrections.replacement/reversal_transaction_id and ledger_accounts.account_id are unique
+//   in SQL but their composite foreign keys are modelled as many-to-one relations because Prisma
+//   requires the complete relation field set to be unique for one-to-one relations.
+// - sessions.device_id and device_reset_requests.cancelled_by_session_id use PostgreSQL
+//   column-list ON DELETE SET NULL (user_id stays NOT NULL). Prisma cannot express that, so the
+//   relation shows onDelete: NoAction; the SQL migration remains the source of truth.
+
+generator client {
+  provider        = "prisma-client"
+  output          = "../generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model accounts {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id         String            @db.Uuid
+  name            String
+  type            String
+  currency        String            @db.Char(3)
+  status          String            @default("ACTIVE")
+  description     String?
+  withdrawal_fee  Decimal?          @db.Decimal
+  credit_limit    Decimal?          @db.Decimal
+  due_day         Int?              @db.SmallInt
+  currencies      currencies        @relation(fields: [currency], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  users           users             @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  ledger_accounts ledger_accounts[]
+
+  @@unique([user_id, id, currency])
+  @@unique([user_id, id])
+}
+
+model audit_event_types {
+  action       String
+  target_type  String
+  audit_events audit_events[]
+
+  @@id([action, target_type])
+}
+
+model audit_events {
+  id                BigInt            @id @default(autoincrement())
+  actor_id          String?           @db.Uuid
+  action            String
+  target_type       String
+  target_id         String?           @db.Uuid
+  outcome           String
+  request_id        String?           @db.Uuid
+  address_hash      Bytes?
+  metadata          Json              @default("{}")
+  occurred_at       DateTime          @default(now()) @db.Timestamptz(6)
+  audit_event_types audit_event_types @relation(fields: [action, target_type], references: [action, target_type], onDelete: NoAction, onUpdate: NoAction, map: "audit_events_type_fk")
+
+  @@index([occurred_at], map: "audit_events_occurred_at")
+}
+
+model audit_metadata_keys {
+  key String @id
+}
+
+model auth_rate_limits {
+  scope         String
+  key_hash      Bytes
+  window_start  DateTime  @db.Timestamptz(6)
+  count         Int
+  blocked_until DateTime? @db.Timestamptz(6)
+
+  @@id([scope, key_hash, window_start])
+}
+
+model budgets {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id      String      @db.Uuid
+  category_id  String?     @db.Uuid
+  month        DateTime    @db.Date
+  limit_amount Decimal     @db.Decimal
+  currency     String      @db.Char(3)
+  categories   categories? @relation(fields: [user_id, category_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction, map: "budgets_category_fk")
+  currencies   currencies  @relation(fields: [currency], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  users        users       @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, month, category_id], map: "one_budget")
+}
+
+model categories {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id          String            @db.Uuid
+  name             String
+  kind             String
+  parent_id        String?           @db.Uuid
+  archived_at      DateTime?         @db.Timestamptz(6)
+  system_key       String?
+  budgets          budgets[]
+  categories       categories?       @relation("categoriesTocategories", fields: [user_id, parent_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction, map: "categories_parent_fk")
+  other_categories categories[]      @relation("categoriesTocategories")
+  users            users             @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  ledger_accounts  ledger_accounts[]
+
+  @@unique([user_id, system_key], map: "categories_system_key", where: raw("(system_key IS NOT NULL)"))
+  @@unique([user_id, parent_id, name, kind], map: "categories_unique_name")
+  @@unique([user_id, id])
+}
+
+model corrections {
+  id                                                                        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                                                                   String         @db.Uuid
+  original_transaction_id                                                   String         @db.Uuid
+  reversal_transaction_id                                                   String         @unique(map: "one_correction_per_reversal") @db.Uuid
+  replacement_transaction_id                                                String         @unique(map: "one_correction_per_replacement") @db.Uuid
+  created_at                                                                DateTime       @default(now()) @db.Timestamptz(6)
+  transactions_corrections_user_id_original_transaction_idTotransactions    transactions   @relation("corrections_user_id_original_transaction_idTotransactions", fields: [user_id, original_transaction_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction, map: "corrections_original_fk")
+  transactions_corrections_user_id_replacement_transaction_idTotransactions transactions   @relation("corrections_user_id_replacement_transaction_idTotransactions", fields: [user_id, replacement_transaction_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction, map: "corrections_replacement_fk")
+  transactions_corrections_user_id_reversal_transaction_idTotransactions    transactions   @relation("corrections_user_id_reversal_transaction_idTotransactions", fields: [user_id, reversal_transaction_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction, map: "corrections_reversal_fk")
+  users                                                                     users          @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  transactions_transactions_user_id_correction_idTocorrections              transactions[] @relation("transactions_user_id_correction_idTocorrections")
+
+  @@unique([user_id, id])
+}
+
+model currencies {
+  code                                            String            @id @db.Char(3)
+  decimal_places                                  Int               @db.SmallInt
+  accounts                                        accounts[]
+  budgets                                         budgets[]
+  exchange_rates_exchange_rates_baseTocurrencies  exchange_rates[]  @relation("exchange_rates_baseTocurrencies")
+  exchange_rates_exchange_rates_quoteTocurrencies exchange_rates[]  @relation("exchange_rates_quoteTocurrencies")
+  ledger_accounts                                 ledger_accounts[]
+  postings                                        postings[]
+  users                                           users[]
+}
+
+model device_reset_requests {
+  id                      String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                 String          @unique(map: "one_open_device_reset", where: raw("(status = 'PENDING'::text)")) @db.Uuid
+  device_id               String          @db.Uuid
+  status                  String          @default("PENDING")
+  created_at              DateTime        @default(now()) @db.Timestamptz(6)
+  effective_at            DateTime        @db.Timestamptz(6)
+  expires_at              DateTime        @db.Timestamptz(6)
+  completed_at            DateTime?       @db.Timestamptz(6)
+  cancelled_at            DateTime?       @db.Timestamptz(6)
+  cancel_reason           String?
+  cancelled_by_session_id String?         @db.Uuid
+  trusted_devices         trusted_devices @relation(fields: [user_id, device_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction, map: "device_reset_device_fk")
+  users                   users           @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  sessions                sessions?       @relation(fields: [user_id, cancelled_by_session_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction, map: "device_reset_session_fk")
+
+  @@index([status, expires_at], map: "device_reset_requests_status")
+}
+
+model erasure_jobs {
+  user_id            String    @id @db.Uuid
+  state              String    @default("JOURNAL_PENDING")
+  requested_at       DateTime  @db.Timestamptz(6)
+  journal_written_at DateTime? @db.Timestamptz(6)
+  journal_version    String?
+  erased_at          DateTime? @db.Timestamptz(6)
+  journal_acked_at   DateTime? @db.Timestamptz(6)
+  attempts           Int       @default(0)
+  last_error         String?
+  updated_at         DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([state, updated_at], map: "erasure_jobs_state")
+}
+
+model exchange_rates {
+  id                                          BigInt     @id @default(autoincrement())
+  user_id                                     String?    @db.Uuid
+  base                                        String     @db.Char(3)
+  quote                                       String     @db.Char(3)
+  rate_date                                   DateTime   @db.Date
+  rate                                        Decimal    @db.Decimal
+  source                                      String
+  fetched_at                                  DateTime   @default(now()) @db.Timestamptz(6)
+  currencies_exchange_rates_baseTocurrencies  currencies @relation("exchange_rates_baseTocurrencies", fields: [base], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  currencies_exchange_rates_quoteTocurrencies currencies @relation("exchange_rates_quoteTocurrencies", fields: [quote], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  users                                       users?     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([base, quote, rate_date, source], map: "exchange_rates_fetched_key", where: raw("(user_id IS NULL)"))
+  @@unique([user_id, base, quote, rate_date], map: "exchange_rates_manual_key", where: raw("(source = 'MANUAL'::text)"))
+}
+
+model idempotency_keys {
+  user_id         String   @db.Uuid
+  scope           String
+  key             String
+  request_hash    Bytes
+  response_status Int      @db.SmallInt
+  resource_id     String?  @db.Uuid
+  response_body   Json?
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+  expires_at      DateTime @default(dbgenerated("(now() + '7 days'::interval)")) @db.Timestamptz(6)
+  users           users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([user_id, scope, key])
+  @@index([expires_at], map: "idempotency_expiry")
+}
+
+model job_runs {
+  job_name     String
+  run_key      String
+  worker_id    String
+  status       String    @default("RUNNING")
+  attempts     Int       @default(1)
+  started_at   DateTime  @default(now()) @db.Timestamptz(6)
+  heartbeat_at DateTime  @default(now()) @db.Timestamptz(6)
+  finished_at  DateTime? @db.Timestamptz(6)
+  last_error   String?
+
+  @@id([job_name, run_key])
+  @@index([heartbeat_at], map: "job_runs_heartbeat")
+}
+
+model ledger_accounts {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id     String      @db.Uuid
+  kind        String
+  currency    String      @db.Char(3)
+  account_id  String?     @unique(map: "ledger_per_account", where: raw("(account_id IS NOT NULL)")) @db.Uuid
+  category_id String?     @db.Uuid
+  system_code String?
+  accounts    accounts?   @relation(fields: [user_id, account_id, currency], references: [user_id, id, currency], onDelete: Cascade, onUpdate: NoAction, map: "ledger_accounts_account_fk")
+  categories  categories? @relation(fields: [user_id, category_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction, map: "ledger_accounts_category_fk")
+  currencies  currencies  @relation(fields: [currency], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  users       users       @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  postings    postings[]
+
+  @@unique([user_id, id, currency])
+  @@unique([user_id, id])
+  @@unique([user_id, category_id, currency], map: "ledger_per_category", where: raw("(category_id IS NOT NULL)"))
+  @@unique([user_id, system_code, currency], map: "ledger_per_system", where: raw("(system_code IS NOT NULL)"))
+}
+
+model postings {
+  id                BigInt          @id @default(autoincrement())
+  user_id           String          @db.Uuid
+  transaction_id    String          @db.Uuid
+  ledger_account_id String          @db.Uuid
+  amount            Decimal         @db.Decimal
+  currency          String          @db.Char(3)
+  currencies        currencies      @relation(fields: [currency], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  ledger_accounts   ledger_accounts @relation(fields: [user_id, ledger_account_id, currency], references: [user_id, id, currency], onDelete: NoAction, onUpdate: NoAction, map: "postings_ledger_fk")
+  transactions      transactions    @relation(fields: [user_id, transaction_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction, map: "postings_transaction_fk")
+
+  @@index([user_id, ledger_account_id], map: "postings_ledger_account")
+  @@index([user_id, transaction_id], map: "postings_transaction")
+}
+
+model privacy_requests {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  contact    String
+  message    String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  expires_at DateTime @default(dbgenerated("(now() + '1 year'::interval)")) @db.Timestamptz(6)
+
+  @@index([expires_at], map: "privacy_requests_expiry")
+}
+
+model recovery_code_attempts {
+  id            BigInt   @id @default(autoincrement())
+  username_hash Bytes
+  address_hash  Bytes
+  attempted_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([address_hash, attempted_at], map: "recovery_code_attempts_address")
+  @@index([username_hash, attempted_at], map: "recovery_code_attempts_username")
+}
+
+model recovery_codes {
+  id         BigInt    @id @default(autoincrement())
+  user_id    String    @db.Uuid
+  code_hash  Bytes
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  used_at    DateTime? @db.Timestamptz(6)
+  revoked_at DateTime? @db.Timestamptz(6)
+  users      users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, code_hash], map: "recovery_codes_user_hash_key")
+  @@index([user_id], map: "recovery_codes_active", where: raw("(revoked_at IS NULL)"))
+}
+
+model sessions {
+  id                    String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id               String                  @db.Uuid
+  device_id             String?                 @db.Uuid
+  token_hash            Bytes                   @unique
+  csrf_token_hash       Bytes
+  created_at            DateTime                @default(now()) @db.Timestamptz(6)
+  expires_at            DateTime                @db.Timestamptz(6)
+  absolute_expires_at   DateTime                @db.Timestamptz(6)
+  reauthenticated_at    DateTime?               @db.Timestamptz(6)
+  last_seen_at          DateTime                @default(now()) @db.Timestamptz(6)
+  revoked_at            DateTime?               @db.Timestamptz(6)
+  device_reset_requests device_reset_requests[]
+  trusted_devices       trusted_devices?        @relation(fields: [user_id, device_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction, map: "sessions_device_fk")
+  users                 users                   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, id])
+  @@index([user_id, expires_at], map: "sessions_user_expiry")
+}
+
+model sign_in_attempt_buckets {
+  username_hash   Bytes
+  address_hash    Bytes
+  failed_logins   Int       @default(0)
+  last_failed_at  DateTime? @db.Timestamptz(6)
+  next_allowed_at DateTime? @db.Timestamptz(6)
+
+  @@id([username_hash, address_hash])
+  @@index([last_failed_at], map: "sign_in_attempt_buckets_last")
+}
+
+model tags {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id          String             @db.Uuid
+  name             String
+  archived_at      DateTime?          @db.Timestamptz(6)
+  users            users              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  transaction_tags transaction_tags[]
+
+  @@unique([user_id, name], map: "tags_unique_name")
+  @@unique([user_id, id])
+}
+
+model transaction_drafts {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String   @db.Uuid
+  payload    Json
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, id])
+  @@index([updated_at], map: "transaction_drafts_updated_at")
+}
+
+model transaction_tags {
+  user_id        String       @db.Uuid
+  transaction_id String       @db.Uuid
+  tag_id         String       @db.Uuid
+  tags           tags         @relation(fields: [user_id, tag_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction, map: "transaction_tags_tag_fk")
+  transactions   transactions @relation(fields: [user_id, transaction_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction, map: "transaction_tags_transaction_fk")
+
+  @@id([transaction_id, tag_id])
+}
+
+model transactions {
+  id                                                                       String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                                                                  String             @db.Uuid
+  type                                                                     String
+  status                                                                   String             @default("DRAFT")
+  effective_date                                                           DateTime           @db.Date
+  posted_at                                                                DateTime?          @db.Timestamptz(6)
+  correction_id                                                            String?            @db.Uuid
+  correction_role                                                          String?
+  original_transaction_id                                                  String?            @db.Uuid
+  payee                                                                    String?
+  notes                                                                    String?
+  fx_rate                                                                  Decimal?           @db.Decimal
+  fx_rate_date                                                             DateTime?          @db.Date
+  fx_rate_source                                                           String?
+  corrections_corrections_user_id_original_transaction_idTotransactions    corrections[]      @relation("corrections_user_id_original_transaction_idTotransactions")
+  corrections_corrections_user_id_replacement_transaction_idTotransactions corrections[]      @relation("corrections_user_id_replacement_transaction_idTotransactions")
+  corrections_corrections_user_id_reversal_transaction_idTotransactions    corrections[]      @relation("corrections_user_id_reversal_transaction_idTotransactions")
+  postings                                                                 postings[]
+  transaction_tags                                                         transaction_tags[]
+  corrections_transactions_user_id_correction_idTocorrections              corrections?       @relation("transactions_user_id_correction_idTocorrections", fields: [user_id, correction_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction, map: "transactions_correction_fk")
+  transactions                                                             transactions?      @relation("transactionsTotransactions", fields: [user_id, original_transaction_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction, map: "transactions_original_fk")
+  other_transactions                                                       transactions?      @relation("transactionsTotransactions")
+  users                                                                    users              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, original_transaction_id], map: "one_reversal", where: raw("((type = 'REVERSAL'::text) AND (status = 'POSTED'::text))"))
+  @@unique([user_id, correction_id, correction_role], map: "transactions_correction_role_key", where: raw("(correction_id IS NOT NULL)"))
+  @@unique([user_id, id])
+  @@index([user_id, correction_id], map: "transactions_correction", where: raw("(correction_id IS NOT NULL)"))
+  @@index([user_id, effective_date, posted_at(sort: Desc), id(sort: Desc)], map: "transactions_effective_date")
+}
+
+model trusted_devices {
+  id                    String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id               String                  @db.Uuid
+  name                  String
+  platform              String
+  token_hash            Bytes                   @unique
+  created_at            DateTime                @default(now()) @db.Timestamptz(6)
+  last_used_at          DateTime                @default(now()) @db.Timestamptz(6)
+  expires_at            DateTime                @db.Timestamptz(6)
+  revoked_at            DateTime?               @db.Timestamptz(6)
+  device_reset_requests device_reset_requests[]
+  sessions              sessions[]
+  users                 users                   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, id])
+  @@index([user_id, expires_at], map: "trusted_devices_user_expiry")
+}
+
+model users {
+  id                     String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  username               String
+  password_hash          String
+  reporting_currency     String                 @db.Char(3)
+  time_zone              String                 @default("UTC")
+  preferences            Json                   @default("{}")
+  adult_attested_at      DateTime               @db.Timestamptz(6)
+  terms_version          String
+  privacy_notice_version String
+  created_at             DateTime               @default(now()) @db.Timestamptz(6)
+  deletion_requested_at  DateTime?              @db.Timestamptz(6)
+  deletion_effective_at  DateTime?              @db.Timestamptz(6)
+  accounts               accounts[]
+  budgets                budgets[]
+  categories             categories[]
+  corrections            corrections[]
+  device_reset_requests  device_reset_requests?
+  exchange_rates         exchange_rates[]
+  idempotency_keys       idempotency_keys[]
+  ledger_accounts        ledger_accounts[]
+  recovery_codes         recovery_codes[]
+  sessions               sessions[]
+  tags                   tags[]
+  transaction_drafts     transaction_drafts[]
+  transactions           transactions[]
+  trusted_devices        trusted_devices[]
+  currencies             currencies             @relation(fields: [reporting_currency], references: [code], onDelete: NoAction, onUpdate: NoAction)
+}

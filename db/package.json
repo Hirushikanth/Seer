@@ -1,0 +1,30 @@
+{
+  "name": "@seer/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Seer database workspace: Prisma schema, hand-written SQL migrations, role provisioning and schema verification",
+  "scripts": {
+    "generate": "prisma generate --config prisma7.config.ts",
+    "build": "prisma generate --config prisma7.config.ts",
+    "migrate:deploy": "prisma migrate deploy --config prisma7.config.ts",
+    "migrate:status": "prisma migrate status --config prisma7.config.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test test/*.test.mjs",
+    "verify:schema": "node --env-file-if-exists=../.env scripts/verify-schema.mjs",
+    "compare:schema": "node --env-file-if-exists=../.env scripts/compare-schema.mjs",
+    "provision:roles": "node --env-file-if-exists=../.env scripts/provision-login-roles.mjs",
+    "verify:roles": "node --env-file-if-exists=../.env scripts/verify-login-roles.mjs",
+    "load:sql": "node --env-file-if-exists=../.env scripts/load-sql.mjs"
+  },
+  "dependencies": {
+    "@prisma/client": "7.10.1",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "prisma": "7.10.1",
+    "typescript": "6.0.3"
+  }
+}

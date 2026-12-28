@@ -20,7 +20,7 @@ Schedules are targets, not correctness guarantees (ADR-017 sleeping free tier). 
 | Journal acknowledgement | Every 15 minutes (or same single run) | Read-back reconciler, `FOR UPDATE SKIP LOCKED` | Verify the journal object and mark `COMPLETE` |
 | Backup verification | Daily | Provider + restore job | Verify PITR and daily copy; log restore drill outcomes (hosting only) |
 
-Under ADR-017 a daily-cadence worker may perform journal write, database erase and acknowledgement in **one run in that order**, idempotently. No public endpoint triggers a worker job. Worker configuration (`apps/worker/src/worker-config.ts`): the worker reads only `LIFECYCLE_WORKER_DATABASE_URL`; it refuses to start if that equals the owner `DATABASE_URL`, and it assumes `lifecycle_worker` with `SET LOCAL ROLE` inside each transaction (the login role is `NOBYPASSRLS` and a member of exactly one NOLOGIN role).
+Under ADR-017 a daily-cadence worker may perform journal write, database erase and acknowledgement in **one run in that order**, idempotently. No public endpoint triggers a worker job. Worker configuration (`apps/worker/src/worker-config.ts`): the worker requires three role-specific credentials — `LIFECYCLE_WORKER_DATABASE_URL` (scheduled lifecycle jobs), `ERASER_DATABASE_URL` (database eraser) and `AUDIT_MAINTENANCE_DATABASE_URL` (audit retention) — and never reads `DATABASE_URL`; it refuses to start if any of them equals the owner `DATABASE_URL` or another role's URL. Each job assumes its single role with `SET LOCAL ROLE` inside each transaction (each login role is `NOBYPASSRLS` and a member of exactly one NOLOGIN role).
 
 ## 2. Locking, `run_key` and heartbeat semantics
 

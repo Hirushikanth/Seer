@@ -2,6 +2,7 @@
 // placeholder files in src/screens/<area>/index.tsx; paths and nav labels stay stable here.
 import type { AppRoute } from './lib/router';
 import AccountsScreen from './screens/accounts';
+import BudgetsScreen from './screens/budgets';
 import CategoriesScreen from './screens/categories';
 import DraftsScreen from './screens/drafts';
 import EntryScreen from './screens/entry';
@@ -20,6 +21,7 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
   { path: '/entry', label: 'New entry', component: EntryScreen },
   { path: '/drafts', label: 'Drafts', component: DraftsScreen },
   { path: '/history', label: 'History', component: HistoryScreen },
+  { path: '/budgets', label: 'Budgets', component: BudgetsScreen },
   { path: '/settings', label: 'Settings', component: SettingsScreen },
 ];
 

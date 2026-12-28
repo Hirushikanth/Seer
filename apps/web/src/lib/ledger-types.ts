@@ -295,6 +295,28 @@ export interface RateList {
   readonly items: readonly Rate[];
 }
 
+// Request DTOs for budgets and manual rates (docs/planning/07-API-Contract.md section 8
+// BudgetCreate, BudgetUpdate, RateCreate; shapes mirror apps/api/src/ledger/budgets and
+// apps/api/src/ledger/rates validation).
+export interface BudgetCreate {
+  readonly month: IsoDate;
+  readonly categoryId: string | null;
+  readonly limit: string;
+  readonly currency?: Currency;
+}
+
+export interface BudgetUpdate {
+  readonly limit?: string;
+  readonly currency?: Currency;
+}
+
+export interface RateCreate {
+  readonly base: Currency;
+  readonly quote: Currency;
+  readonly date: IsoDate;
+  readonly rate: string;
+}
+
 // --- Settings ------------------------------------------------------------------------------
 
 export interface SettingsPreferencesPatch {

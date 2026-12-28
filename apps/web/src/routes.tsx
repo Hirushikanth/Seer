@@ -7,6 +7,7 @@ import CategoriesScreen from './screens/categories';
 import DraftsScreen from './screens/drafts';
 import EntryScreen from './screens/entry';
 import HistoryScreen from './screens/history';
+import RatesScreen from './screens/rates';
 import SettingsScreen from './screens/settings';
 import TagsScreen from './screens/tags';
 
@@ -22,6 +23,7 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
   { path: '/drafts', label: 'Drafts', component: DraftsScreen },
   { path: '/history', label: 'History', component: HistoryScreen },
   { path: '/budgets', label: 'Budgets', component: BudgetsScreen },
+  { path: '/rates', label: 'Rates', component: RatesScreen },
   { path: '/settings', label: 'Settings', component: SettingsScreen },
 ];
 

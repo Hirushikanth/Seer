@@ -143,6 +143,7 @@ Actions (checkout, setup-node, setup-python) are pinned by commit SHA, `postgres
 | 13 | [docs/13-Processor-Agreements-and-Transfer-Assessment.md](docs/13-Processor-Agreements-and-Transfer-Assessment.md) | M0 draft — owner/legal review | Processor agreement checklist, s.26 transfer instrument analysis and Gazette verification |
 | 14 | [docs/14-Hosting-Decision.md](docs/14-Hosting-Decision.md) | M0 decision recorded; provisioning pending | ADR-017 hosting decision: Render Free + Render Cron + Neon Launch + AWS S3 Object Lock |
 | 15 | [docs/15-Database-Migrations-and-CI.md](docs/15-Database-Migrations-and-CI.md) | M0 implementation record | Prisma + SQL migrations, role provisioning, local PostgreSQL 16 checks and CI jobs/scanners |
+| 16 | [docs/16-M0-Status-and-Evidence.md](docs/16-M0-Status-and-Evidence.md) | M0 status board | Per-item M0 status, CI run evidence, open items and deferrals |
 
 ## Current status
 
@@ -150,7 +151,8 @@ Actions (checkout, setup-node, setup-python) are pinned by commit SHA, `postgres
 - Schema harness is green locally on PGlite and PostgreSQL 16.16.
 - Database lane is implemented: Prisma 7.10.1 workspace, four hand-written SQL migrations reproducing the canonical schema, runtime login provisioning/verification scripts, and local PostgreSQL 16 checks (migrations, parity, roles, fail-on-error).
 - CI workflow (`.github/workflows/ci.yml`) and scanner configuration exist: static checks, both schema suites on separate fresh `postgres:16` services, migrations + parity + role provisioning on fresh `postgres:16` services, and dependency/secret/Semgrep scans.
+- CI is green on `main` at `427792e`: runs [52305683696](https://github.com/Hirushikanth/Seer/actions/runs/52305683696) (push) and [52305960174](https://github.com/Hirushikanth/Seer/actions/runs/52305960174) (dispatch) — 187/187 schema assertions, 16/16 concurrency, migrations/parity/roles, scans. M0 per-item status and evidence: [docs/16-M0-Status-and-Evidence.md](docs/16-M0-Status-and-Evidence.md).
 - Planning decisions resolved 28 December 2026: **D1** revised to a limited built-in password check (reject passwords containing the username or a small built-in list of obvious common passwords; no large/downloaded blocklist); **D2** accepted — per-username recovery-code block dropped, only the per-address limit remains. See `docs/08-Security-and-Testing-Strategy.md` section 10.
 - Hosting decision recorded 28 December 2026: Render Free web + Render Cron + Neon Launch (PostgreSQL 16, Singapore) + AWS S3 Object Lock 35 days (`docs/14-Hosting-Decision.md`); accounts, provisioning and the first restore drill are still pending.
 - M0 privacy/security baseline drafts exist in `docs/09`–`docs/13` for owner-led legal review.
-- Remaining release gates: CI green on `main`, provider provisioning and WORM bucket, first restore drill, Argon2id benchmark on chosen host, and owner-led legal/privacy review.
+- Remaining release gates for M0: provider accounts + provisioning (Render, Neon Launch, AWS S3 Object Lock), WORM bucket, first restore drill, and owner-led legal/privacy review. Later gates: Argon2id benchmark on chosen host (M1) and application-level race/isolation tests as those code paths are built.

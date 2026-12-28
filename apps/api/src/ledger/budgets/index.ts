@@ -3,6 +3,7 @@ export { BudgetsController } from './budgets.controller.js';
 export { BudgetsService } from './budgets.service.js';
 export {
   formatDecimalScale,
+  limitConversionValuation,
   budgetStateForRatio,
   parseBudgetCreateBody,
   parseBudgetUpdateBody,
@@ -14,4 +15,5 @@ export type {
   BudgetState,
   BudgetUser,
   UncoveredAmount,
+  Valuation,
 } from './budgets.types.js';

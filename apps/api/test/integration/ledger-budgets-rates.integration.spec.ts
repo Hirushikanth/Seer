@@ -70,10 +70,18 @@ interface BudgetBody {
   categoryId: string | null;
   limit: string;
   currency: string;
+  limitConversion: {
+    amount: string;
+    currency: string;
+    rate: string;
+    rateDate: string;
+    source: string;
+  } | null;
   spent: string;
   percentUsed: string;
   state: 'OK' | 'NEAR' | 'OVER';
   uncovered: Array<{ currency: string; amount: string }>;
+  ratesUsed: RateBody[];
 }
 
 interface RateBody {

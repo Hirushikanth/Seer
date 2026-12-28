@@ -1,6 +1,11 @@
 import { MAX_CURRENCY_DECIMAL_PLACES, validateMonth, validatePositiveMoney } from '../../common/index.js';
 import { SeerError, type ErrorField } from '../../common/errors/index.js';
-import type { BudgetState } from './budgets.types.js';
+import {
+  multiplyMoneyByRate,
+  normalizeRateString,
+} from '../accounts/account.money.js';
+import type { RateRow } from '../rates/rates.types.js';
+import type { BudgetState, Valuation } from './budgets.types.js';
 
 // Budget request validation following M1's style: strict object bodies, unknown fields rejected
 // with 422 VALIDATION_FAILED, generic field messages that never echo request values
@@ -213,6 +218,30 @@ export function formatDecimalScale(value: string, scale: number): string {
   const zero = /^0+$/.test(integer + digits);
   const normalizedSign = zero ? '' : sign;
   return scale === 0 ? `${normalizedSign}${integer}` : `${normalizedSign}${integer}.${digits}`;
+}
+
+// FX-8 limit conversion label: when the budget currency differs from the reporting currency,
+// convert the stored limit at the supplied (latest) rate with its date and source; same-currency
+// budgets and pairs without a rate return null. Kept pure so the rule is unit-tested.
+export function limitConversionValuation(input: {
+  readonly limitAmount: string;
+  readonly budgetCurrency: string;
+  readonly reportingCurrency: string;
+  readonly reportingDecimalPlaces: number;
+  readonly rate: Pick<RateRow, 'rate' | 'rate_date' | 'source'> | null;
+}): Valuation | null {
+  if (input.budgetCurrency === input.reportingCurrency || input.rate === null) return null;
+  return {
+    amount: multiplyMoneyByRate(
+      input.limitAmount,
+      input.rate.rate,
+      input.reportingDecimalPlaces,
+    ),
+    currency: input.reportingCurrency,
+    rate: normalizeRateString(input.rate.rate),
+    rateDate: input.rate.rate_date,
+    source: input.rate.source,
+  };
 }
 
 // Budget state from the unrounded converted ratio (docs/planning/07-API-Contract.md section 7,

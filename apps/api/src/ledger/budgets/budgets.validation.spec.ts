@@ -2,6 +2,7 @@ import { SeerError } from '../../common/errors/index.js';
 import {
   budgetStateForRatio,
   formatDecimalScale,
+  limitConversionValuation,
   parseBudgetCreateBody,
   parseBudgetListQuery,
   parseBudgetUpdateBody,
@@ -194,5 +195,81 @@ describe('budget progress helpers', () => {
     expect(budgetStateForRatio(9999n, 10000n)).toBe('NEAR');
     expect(budgetStateForRatio(10000n, 10000n)).toBe('OVER');
     expect(budgetStateForRatio(10001n, 10000n)).toBe('OVER');
+  });
+});
+
+describe('budget limitConversion (FX-8)', () => {
+  const base = {
+    limitAmount: '100.00',
+    budgetCurrency: 'USD',
+    reportingCurrency: 'LKR',
+    reportingDecimalPlaces: 2,
+  };
+
+  it('returns null when the budget and reporting currencies match', () => {
+    expect(
+      limitConversionValuation({
+        ...base,
+        budgetCurrency: 'LKR',
+        rate: { rate: '300', rate_date: '2025-01-08', source: 'FRANKFURTER' },
+      }),
+    ).toBeNull();
+    expect(limitConversionValuation({ ...base, budgetCurrency: 'LKR', rate: null })).toBeNull();
+  });
+
+  it('returns null when no rate is available', () => {
+    expect(limitConversionValuation({ ...base, rate: null })).toBeNull();
+  });
+
+  it('returns a Valuation with rate date and source when a rate exists', () => {
+    const valuation = limitConversionValuation({
+      ...base,
+      rate: { rate: '310.5', rate_date: '2025-01-20', source: 'FRANKFURTER' },
+    });
+    expect(valuation).toEqual({
+      amount: '31050.00',
+      currency: 'LKR',
+      rate: '310.5',
+      rateDate: '2025-01-20',
+      source: 'FRANKFURTER',
+    });
+    expect(Object.keys(valuation ?? {}).sort()).toEqual([
+      'amount',
+      'currency',
+      'rate',
+      'rateDate',
+      'source',
+    ]);
+  });
+
+  it('normalizes trailing rate zeros and rounds the converted limit half-up to the reporting scale', () => {
+    expect(
+      limitConversionValuation({
+        ...base,
+        limitAmount: '10.00',
+        rate: { rate: '3.3450', rate_date: '2025-01-08', source: 'MANUAL' },
+      }),
+    ).toEqual({
+      amount: '33.45',
+      currency: 'LKR',
+      rate: '3.345',
+      rateDate: '2025-01-08',
+      source: 'MANUAL',
+    });
+    expect(
+      limitConversionValuation({
+        ...base,
+        limitAmount: '1.00',
+        reportingCurrency: 'JPY',
+        reportingDecimalPlaces: 0,
+        rate: { rate: '155.5', rate_date: '2025-01-08', source: 'FRANKFURTER' },
+      }),
+    ).toEqual({
+      amount: '156',
+      currency: 'JPY',
+      rate: '155.5',
+      rateDate: '2025-01-08',
+      source: 'FRANKFURTER',
+    });
   });
 });

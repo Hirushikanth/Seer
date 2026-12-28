@@ -7,6 +7,7 @@ import {
 import {
   CLOCK,
   currentMonth,
+  localToday,
   toMoneyFieldError,
   validatePositiveMoney,
   type Clock,
@@ -17,6 +18,8 @@ import {
   recordIdempotencySuccess,
   type IdempotencyRequestContext,
 } from '../../idempotency/index.js';
+import { RatesService } from '../rates/rates.service.js';
+import { toRateDto, type RateRow } from '../rates/rates.types.js';
 import type {
   Budget,
   BudgetList,
@@ -25,10 +28,12 @@ import type {
   BudgetUser,
   ProgressRow,
   ProgressUncoveredRow,
+  Valuation,
 } from './budgets.types.js';
 import {
   formatDecimalScale,
   isUuid,
+  limitConversionValuation,
   parseBudgetCreateBody,
   parseBudgetListQuery,
   parseBudgetUpdateBody,
@@ -77,6 +82,7 @@ function toBudgetRow(row: BudgetDbRow): BudgetRow {
 //   same-date tie).
 // - Unrounded converted totals are summed and rounded half-up exactly once at the end. Days
 //   without a rate are summarized per currency in `uncovered` and never converted.
+// - `ratesUsed` lists the distinct rate rows actually applied to non-zero daily spending totals.
 // - `percentUsed` and `state` come from the unrounded converted total; negative net spending
 //   shows 0% and OK.
 const PROGRESS_SQL = `
@@ -122,11 +128,35 @@ with_rate AS (
          CASE
            WHEN d.currency = pr.budget_currency THEN 1::numeric
            ELSE r.rate
-         END AS applied_rate
+         END AS applied_rate,
+         CASE
+           WHEN d.currency = pr.budget_currency THEN NULL
+           ELSE r.id
+         END AS rate_id,
+         CASE
+           WHEN d.currency = pr.budget_currency THEN NULL
+           ELSE r.base
+         END AS rate_base,
+         CASE
+           WHEN d.currency = pr.budget_currency THEN NULL
+           ELSE r.quote
+         END AS rate_quote,
+         CASE
+           WHEN d.currency = pr.budget_currency THEN NULL
+           ELSE r.rate_date
+         END AS rate_date,
+         CASE
+           WHEN d.currency = pr.budget_currency THEN NULL
+           ELSE r.rate
+         END AS rate_value,
+         CASE
+           WHEN d.currency = pr.budget_currency THEN NULL
+           ELSE r.source
+         END AS rate_source
   FROM daily d
   CROSS JOIN params pr
   LEFT JOIN LATERAL (
-    SELECT er.rate
+    SELECT er.id, er.base, er.quote, er.rate, er.rate_date, er.source
     FROM exchange_rates er
     WHERE er.base = d.currency
       AND er.quote = pr.budget_currency
@@ -134,7 +164,7 @@ with_rate AS (
       AND (er.user_id = pr.user_id OR er.user_id IS NULL)
     ORDER BY er.rate_date DESC, (er.user_id IS NOT NULL) DESC, er.fetched_at DESC
     LIMIT 1
-  ) r ON true
+  ) r ON d.currency <> pr.budget_currency
 ),
 totals AS (
   SELECT COALESCE(
@@ -150,6 +180,12 @@ uncovered AS (
   WHERE w.applied_rate IS NULL
   GROUP BY w.currency, cur.decimal_places
   HAVING SUM(w.net_expense) <> 0
+),
+used_rates AS (
+  SELECT DISTINCT w.rate_id, w.rate_base, w.rate_quote, w.rate_date,
+                  w.rate_value, w.rate_source
+  FROM with_rate w
+  WHERE w.rate_id IS NOT NULL AND w.net_expense <> 0
 )
 SELECT t.total_unrounded::text AS total_unrounded,
        round(t.total_unrounded, pr.budget_dp)::text AS spent_raw,
@@ -170,7 +206,22 @@ SELECT t.total_unrounded::text AS total_unrounded,
                  )
             FROM uncovered u),
          '[]'::json
-       ) AS uncovered
+       ) AS uncovered,
+       COALESCE(
+         (SELECT json_agg(
+                   json_build_object(
+                     'id', u.rate_id::text,
+                     'base', u.rate_base::text,
+                     'quote', u.rate_quote::text,
+                     'rate_date', to_char(u.rate_date, 'YYYY-MM-DD'),
+                     'rate', u.rate_value::text,
+                     'source', u.rate_source
+                   )
+                   ORDER BY u.rate_id
+                 )
+            FROM used_rates u),
+         '[]'::json
+       ) AS used_rates
 FROM totals t
 CROSS JOIN params pr`;
 
@@ -179,6 +230,7 @@ export class BudgetsService {
   constructor(
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(DATABASE_POOLS) private readonly db: SharedDatabase,
+    private readonly rates: RatesService,
   ) {}
 
   async list(user: BudgetUser, query: unknown): Promise<BudgetList> {
@@ -188,7 +240,7 @@ export class BudgetsService {
       const rows = await this.fetchBudgetsForMonth(client, user.userId, month);
       const items: Budget[] = [];
       for (const row of rows) {
-        items.push(await this.toBudgetDto(client, user.userId, row));
+        items.push(await this.toBudgetDto(client, user, row));
       }
       return { items };
     });
@@ -241,7 +293,7 @@ export class BudgetsService {
       if (!insertedRow) throw new Error('budget insert returned no row');
       const row = toBudgetRow(insertedRow);
 
-      const budget = await this.toBudgetDto(client, user.userId, row);
+      const budget = await this.toBudgetDto(client, user, row);
       await writeLedgerAudit(client, {
         event: LEDGER_AUDIT_EVENT_TYPES.BUDGET_CREATE,
         actorId: user.userId,
@@ -260,13 +312,14 @@ export class BudgetsService {
 
   async update(
     context: IdempotencyRequestContext,
-    userId: string,
+    user: BudgetUser,
     requestId: string,
     rawId: string,
     body: unknown,
   ): Promise<Budget> {
     if (!isUuid(rawId)) throw SeerError.fromCode('NOT_FOUND');
     const parsed = parseBudgetUpdateBody(body);
+    const userId = user.userId;
     return this.db.withUserTx(userId, async (client) => {
       const existingResult = await client.query<BudgetDbRow>(
         `SELECT ${SELECT_BUDGET_COLUMNS}
@@ -326,7 +379,7 @@ export class BudgetsService {
       if (!updatedRow) throw SeerError.fromCode('NOT_FOUND');
       const row = toBudgetRow(updatedRow);
 
-      const budget = await this.toBudgetDto(client, userId, row);
+      const budget = await this.toBudgetDto(client, user, row);
       await writeLedgerAudit(client, {
         event: LEDGER_AUDIT_EVENT_TYPES.BUDGET_UPDATE,
         actorId: userId,
@@ -393,11 +446,11 @@ export class BudgetsService {
 
   private async toBudgetDto(
     client: PoolClient,
-    userId: string,
+    user: BudgetUser,
     row: BudgetRow,
   ): Promise<Budget> {
     const progressResult = await client.query<ProgressRow>(PROGRESS_SQL, [
-      userId,
+      user.userId,
       row.categoryId,
       row.month,
       row.currency,
@@ -410,13 +463,19 @@ export class BudgetsService {
       typeof progress.uncovered === 'string'
         ? (JSON.parse(progress.uncovered) as ProgressUncoveredRow[])
         : progress.uncovered;
+    const usedRateRows: RateRow[] =
+      typeof progress.used_rates === 'string'
+        ? (JSON.parse(progress.used_rates) as RateRow[])
+        : progress.used_rates;
     const state: BudgetState = progress.state;
+    const limitConversion = await this.buildLimitConversion(client, user, row);
     return {
       id: row.id,
       month: row.month,
       categoryId: row.categoryId,
       limit: formatDecimalScale(row.limitAmount, row.decimalPlaces),
       currency: row.currency,
+      limitConversion,
       spent: formatDecimalScale(progress.spent_raw, row.decimalPlaces),
       percentUsed: progress.percent_used,
       state,
@@ -424,6 +483,36 @@ export class BudgetsService {
         currency: item.currency,
         amount: formatDecimalScale(item.amount, item.dp),
       })),
+      ratesUsed: usedRateRows.map((rate) => toRateDto(rate)),
     };
+  }
+
+  // FX-8: when the budget currency differs from the reporting currency, convert the stored
+  // limit at the latest available rate (manual wins same-date ties) with its date and source.
+  // Same-currency budgets and pairs without any rate on or before the user's local today are null.
+  private async buildLimitConversion(
+    client: PoolClient,
+    user: BudgetUser,
+    row: BudgetRow,
+  ): Promise<Valuation | null> {
+    if (row.currency === user.reportingCurrency) return null;
+    const today = localToday(user.timeZone, this.clock());
+    const rateRow = await this.rates.findApplicableRate(
+      client,
+      user.userId,
+      row.currency,
+      user.reportingCurrency,
+      today,
+    );
+    if (rateRow === null) return null;
+    const reportingCurrency = await this.loadCurrency(client, user.reportingCurrency);
+    if (reportingCurrency === null) throw new Error('reporting currency missing');
+    return limitConversionValuation({
+      limitAmount: row.limitAmount,
+      budgetCurrency: row.currency,
+      reportingCurrency: user.reportingCurrency,
+      reportingDecimalPlaces: reportingCurrency.decimal_places,
+      rate: rateRow,
+    });
   }
 }

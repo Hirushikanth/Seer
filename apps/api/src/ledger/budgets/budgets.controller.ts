@@ -82,7 +82,7 @@ export class BudgetsController {
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<Budget> {
     const context = requireIdempotencyContext(req);
-    return this.budgets.update(context, context.userId, requestIdOf(req, res), id, body);
+    return this.budgets.update(context, budgetUser(req), requestIdOf(req, res), id, body);
   }
 
   @Delete(':id')

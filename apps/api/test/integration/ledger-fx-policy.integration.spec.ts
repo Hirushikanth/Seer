@@ -71,10 +71,18 @@ interface BudgetBody {
   categoryId: string | null;
   limit: string;
   currency: string;
+  limitConversion: {
+    amount: string;
+    currency: string;
+    rate: string;
+    rateDate: string;
+    source: string;
+  } | null;
   spent: string;
   percentUsed: string;
   state: 'OK' | 'NEAR' | 'OVER';
   uncovered: Array<{ currency: string; amount: string }>;
+  ratesUsed: RateBody[];
 }
 
 interface RateBody {
@@ -456,14 +464,23 @@ describe('PRD section 10 FX policy (PostgreSQL 16)', () => {
         month: '2025-01-01',
         limit: '4000.00',
         currency: 'LKR',
+        limitConversion: null,
         spent: '3000.00',
         percentUsed: '75',
         state: 'OK',
         uncovered: [],
       });
+      const initialBudget = budgetRes.body as BudgetBody;
+      expect(initialBudget.ratesUsed).toHaveLength(1);
+      expect(initialBudget.ratesUsed[0]).toMatchObject({
+        base: 'USD',
+        quote: 'LKR',
+        date: '2025-01-08',
+        rate: '300',
+        source: 'FRANKFURTER',
+      });
+      expect(initialBudget.ratesUsed[0]?.id).toMatch(/^[1-9][0-9]*$/);
 
-      // Rate labeling available today is on GET /rates; the Budget DTO does not expose a
-      // conversion rate date or source (reported FX-7/FX-8 display gap, not invented here).
       const publishedLookup = await user.client.get(
         '/api/v1/rates?base=USD&quote=LKR&date=2025-01-10',
       );
@@ -518,10 +535,21 @@ describe('PRD section 10 FX policy (PostgreSQL 16)', () => {
         month: '2025-01-01',
         limit: '4000.00',
         currency: 'LKR',
+        limitConversion: null,
         spent: '3100.00',
         percentUsed: '77.5',
         state: 'OK',
         uncovered: [],
+      });
+      const refreshedBudget = items[0];
+      if (refreshedBudget === undefined) throw new Error('expected January budget');
+      expect(refreshedBudget.ratesUsed).toHaveLength(1);
+      expect(refreshedBudget.ratesUsed[0]).toMatchObject({
+        base: 'USD',
+        quote: 'LKR',
+        date: '2025-01-09',
+        rate: '310',
+        source: 'MANUAL',
       });
 
       // The ledger transaction, its postings and its API DTO are unchanged.
@@ -874,19 +902,31 @@ describe('PRD section 10 FX policy (PostgreSQL 16)', () => {
         state: 'OK',
         uncovered: [],
       });
-      // The Budget DTO exposes no conversion rate date/source fields today, so FX-7/FX-8's
-      // "shown converted at the latest rate with the rate date" label is a reported gap.
+      // M5 amendment pins the Budget key set: FX-7 ratesUsed and FX-8 limitConversion labels.
       expect(Object.keys(decItem).sort()).toEqual([
         'categoryId',
         'currency',
         'id',
         'limit',
+        'limitConversion',
         'month',
         'percentUsed',
+        'ratesUsed',
         'spent',
         'state',
         'uncovered',
       ]);
+      // Budget currency (LKR) differs from reporting currency (USD) but only USD->LKR exists,
+      // and inverse pairs are never used, so no conversion label is invented.
+      expect(decItem.limitConversion).toBeNull();
+      expect(decItem.ratesUsed).toHaveLength(1);
+      expect(decItem.ratesUsed[0]).toMatchObject({
+        base: 'USD',
+        quote: 'LKR',
+        date: '2025-12-01',
+        rate: '300',
+        source: 'MANUAL',
+      });
 
       const novListRes = await user.client.get('/api/v1/budgets?month=2025-11-01');
       expect(novListRes.status).toBe(200);
@@ -911,8 +951,10 @@ describe('PRD section 10 FX policy (PostgreSQL 16)', () => {
         month: '2025-10-01',
         limit: '100.00',
         currency: 'USD',
+        limitConversion: null,
         spent: '0.00',
         state: 'OK',
+        ratesUsed: [],
       });
     });
   });

@@ -167,12 +167,16 @@ export async function signupLedgerUser(
   };
 }
 
-// Consistent with resetIdentityTestState(): clears M1 auth counters and all idempotency rows so
-// each test starts with clean key state. Tests use unique usernames/fixture names per run.
+// Consistent with resetIdentityTestState(): clears M1 auth counters, all idempotency rows and all
+// exchange_rates rows so each test starts with clean shared state. The integration suites share
+// one disposable database and run sequentially in one worker, so global fetched rates
+// (user_id IS NULL) and manual rates inserted by fixtures would otherwise survive into later
+// tests/suites. Tests use unique usernames/fixture names per run.
 export async function resetLedgerTestState(): Promise<void> {
   await resetIdentityTestState();
   await withOwnerClient(async (client) => {
     await client.query('DELETE FROM idempotency_keys');
+    await client.query('DELETE FROM exchange_rates');
   });
 }
 

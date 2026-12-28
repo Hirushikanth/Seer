@@ -102,6 +102,14 @@ async function accountRow(
   });
 }
 
+// Tests asserting that no reporting rate exists clear exchange_rates themselves so they do not
+// depend on suite ordering or on resetLedgerTestState having run beforehand.
+async function clearExchangeRates(): Promise<void> {
+  await withOwnerClient(async (client) => {
+    await client.query('DELETE FROM exchange_rates');
+  });
+}
+
 async function countAudits(userId: string, action: string): Promise<number> {
   return withOwnerClient(async (client) => {
     const result = await client.query<{ count: number }>(
@@ -363,6 +371,7 @@ describe('accounts endpoints (PostgreSQL 16, booted Nest app)', () => {
   });
 
   it('applies bank and card defaults, card fields and request validation rules', async () => {
+    await clearExchangeRates();
     const user = await signup();
     const bank = await idempotentRequest(user.client, 'POST', '/api/v1/accounts', {
       body: { name: 'Bank', type: 'BANK', currency: 'USD' },
@@ -1286,6 +1295,7 @@ describe('accounts endpoints (PostgreSQL 16, booted Nest app)', () => {
   });
 
   it('values a foreign-currency account from the latest rate with manual rates winning ties', async () => {
+    await clearExchangeRates();
     const user = await signup();
     const create = await idempotentRequest(user.client, 'POST', '/api/v1/accounts', {
       body: {

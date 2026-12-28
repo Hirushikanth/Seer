@@ -61,6 +61,10 @@ function installCalmApi(): void {
         return { items: [], nextCursor: null } as never;
       case '/transaction-drafts':
         return { items: [], nextCursor: null } as never;
+      case '/budgets':
+        return { items: [] } as never;
+      case '/rates/manual':
+        return { items: [] } as never;
       case '/settings':
         return user as never;
       default:
@@ -132,7 +136,7 @@ describe('App shell (authenticated)', () => {
     );
     const nav = screen.getByRole('navigation', { name: 'Primary' });
     expect(nav).toBeInTheDocument();
-    for (const label of ['Accounts', 'Categories', 'Tags', 'New entry', 'Drafts', 'History', 'Settings']) {
+    for (const label of ['Accounts', 'Categories', 'Tags', 'New entry', 'Drafts', 'History', 'Budgets', 'Rates', 'Settings']) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
     }
     expect(screen.getByRole('link', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page');
@@ -165,6 +169,8 @@ describe('App shell (authenticated)', () => {
     ['/entry', 'New entry'],
     ['/drafts', 'Drafts'],
     ['/history', 'History'],
+    ['/budgets', 'Budgets'],
+    ['/rates', 'Manual rates'],
     ['/settings', 'Settings'],
   ])('renders the %s screen against mocked API data without error states', async (path, heading) => {
     renderAppAt(path);

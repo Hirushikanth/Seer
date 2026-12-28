@@ -179,6 +179,20 @@ describe('SettingsScreen — loading and rendering', () => {
     await expectNoA11yViolations(document.body);
   });
 
+  it('links to the Security settings screen with an honest summary', async () => {
+    renderSettings();
+    await findForm();
+    const security = await screen.findByRole('region', { name: 'Security' });
+    expect(security).toHaveTextContent(
+      'Change your password, regenerate recovery codes, manage sessions and trusted devices, and export or close your profile.',
+    );
+    expect(within(security).getByRole('link', { name: 'Security settings' })).toHaveAttribute(
+      'href',
+      '#/settings/security',
+    );
+    await expectNoA11yViolations(document.body);
+  });
+
   it('shows a read-only Legal section with the current legal versions and a privacy notice link', async () => {
     renderSettings();
     await findForm();

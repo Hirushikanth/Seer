@@ -590,6 +590,28 @@ describe('Public privacy page flow', () => {
   });
 });
 
+describe('Settings → Security settings navigation flow', () => {
+  it('reaches the Security settings screen from the link on the Settings screen', async () => {
+    const user = makeUser();
+    installFlowApi({ user });
+    renderAuthenticated('/settings', user);
+
+    await screen.findByRole('heading', { level: 1, name: 'Settings' });
+    const link = await screen.findByRole('link', { name: 'Security settings' });
+    expect(link).toHaveAttribute('href', '#/settings/security');
+
+    link.focus();
+    expect(link).toHaveFocus();
+    fireEvent.click(link);
+
+    await screen.findByRole('heading', { level: 1, name: 'Security' });
+    expect(window.location.hash).toBe('#/settings/security');
+    await waitFor(() => expect(screen.queryByText('Loading sessions…')).not.toBeInTheDocument());
+    expect(apiGet).toHaveBeenCalledWith('/sessions');
+    expect(apiGet).toHaveBeenCalledWith('/trusted-devices');
+  });
+});
+
 describe('Security settings password-change flow', () => {
   it('changes the password, rotates the CSRF token, shows new recovery codes once and confirms', async () => {
     const user = makeUser();

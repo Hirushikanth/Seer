@@ -94,6 +94,26 @@ export default function SettingsScreen() {
         readOnly={readOnly}
       />
       <section
+        aria-labelledby="settings-security-heading"
+        className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+      >
+        <h2 id="settings-security-heading" className="text-lg font-semibold">
+          Security
+        </h2>
+        <p className="text-sm text-slate-600 dark:text-slate-400">
+          Change your password, regenerate recovery codes, manage sessions and trusted devices, and
+          export or close your profile.
+        </p>
+        <p className="text-sm">
+          <Link
+            to="/settings/security"
+            className="font-medium text-emerald-700 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:text-emerald-400 dark:focus-visible:ring-emerald-400"
+          >
+            Security settings
+          </Link>
+        </p>
+      </section>
+      <section
         aria-labelledby="settings-legal-heading"
         className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
       >

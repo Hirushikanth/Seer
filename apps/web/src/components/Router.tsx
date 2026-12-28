@@ -5,7 +5,7 @@ import { matchPath, navigate, toHref, useLocation, type AppRoute } from '../lib/
 
 export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> {
   readonly to: string;
-  readonly replace?: boolean;
+  readonly replace?: boolean | undefined;
 }
 
 export function Link({ to, replace = false, onClick, children, ...rest }: LinkProps) {

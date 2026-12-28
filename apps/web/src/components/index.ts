@@ -17,4 +17,7 @@ export {
   type LoadingStateProps,
 } from './States';
 export { TextField, type TextFieldProps } from './TextField';
+export { Textarea, type TextareaProps } from './Textarea';
+export { TotalAmount, type TotalAmountProps } from './TotalAmount';
+export { RateDisclosure, type RateDisclosureProps } from './RateDisclosure';
 export { cx } from './field-utils';

@@ -10,6 +10,7 @@ import { APP_ROUTES, DEFAULT_ROUTE_PATH } from './routes';
 import { RecoveryScreen } from './screens/auth/RecoveryScreen';
 import { SignInScreen } from './screens/auth/SignInScreen';
 import { SignUpScreen } from './screens/auth/SignUpScreen';
+import { PrivacyScreen } from './screens/privacy';
 
 const AUTH_PATHS: ReadonlySet<string> = new Set(['/signin', '/signup', '/recovery']);
 
@@ -44,7 +45,7 @@ function NotFound() {
         to={DEFAULT_ROUTE_PATH}
         className="text-sm font-medium text-emerald-700 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:text-emerald-400 dark:focus-visible:ring-emerald-400"
       >
-        Go to New entry
+        Go to Dashboard
       </Link>
     </section>
   );
@@ -86,6 +87,13 @@ export function App() {
   const session = useSession();
   const { path } = useLocation();
   useTheme(session.user?.preferences.theme);
+
+  // Public privacy pages render with or without a session (and even while the session
+  // bootstrap is loading or has failed) so signed-out users can read the notice and use the
+  // contact form without an account.
+  if (path === '/privacy') {
+    return <PrivacyScreen signedIn={session.status === 'authenticated'} />;
+  }
 
   if (session.status === 'loading') {
     return (

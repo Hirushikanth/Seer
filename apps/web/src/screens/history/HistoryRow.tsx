@@ -15,7 +15,7 @@ const LINK_CLASSES =
   'rounded-sm font-medium text-emerald-700 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:text-emerald-400 dark:focus-visible:ring-emerald-400';
 
 const ACTION_LINK_CLASSES =
-  'inline-flex items-center justify-center rounded-lg border border-slate-400 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 dark:focus-visible:ring-emerald-400 dark:focus-visible:ring-offset-slate-900';
+  'inline-flex items-center justify-center rounded-lg border border-slate-500 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:border-slate-500 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 dark:focus-visible:ring-emerald-400 dark:focus-visible:ring-offset-slate-900';
 
 const TYPE_BADGE_CLASSES: Readonly<Record<TxnType, string>> = {
   OPENING_BALANCE:
@@ -171,13 +171,18 @@ export function HistoryRow({
       {canCorrectOrReverse || canRefund ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {canCorrectOrReverse ? (
-            <Link to={`/entry?correct=${transaction.id}`} className={ACTION_LINK_CLASSES}>
+            <Link
+              to={`/entry?correct=${transaction.id}`}
+              aria-label={`Correct transaction ${shortId(transaction.id)}`}
+              className={ACTION_LINK_CLASSES}
+            >
               Correct
             </Link>
           ) : null}
           {canRefund ? (
             <Link
               to={`/entry?type=refund&original=${transaction.id}`}
+              aria-label={`Refund transaction ${shortId(transaction.id)}`}
               className={ACTION_LINK_CLASSES}
             >
               Refund

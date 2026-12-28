@@ -266,6 +266,8 @@ export interface UncoveredAmount {
   readonly amount: string;
 }
 
+export type Valuation = ValuationDto;
+
 export interface Budget {
   readonly id: string;
   readonly month: string;
@@ -276,6 +278,8 @@ export interface Budget {
   readonly percentUsed: string;
   readonly state: BudgetState;
   readonly uncovered: readonly UncoveredAmount[];
+  readonly ratesUsed: readonly Rate[];
+  readonly limitConversion: Valuation | null;
 }
 
 export interface BudgetList {
@@ -293,6 +297,62 @@ export interface Rate {
 
 export interface RateList {
   readonly items: readonly Rate[];
+}
+
+// --- Dashboard and reports (M5, docs/planning/07-API-Contract.md section 8) ------------------
+
+export interface Total {
+  readonly amount: string | null;
+  readonly currency: Currency;
+  readonly uncovered: readonly UncoveredAmount[];
+}
+
+export interface CategoryTotal {
+  readonly categoryId: string;
+  readonly total: Total;
+}
+
+export interface Dashboard {
+  readonly accounts: readonly AccountDto[];
+  readonly netWorth: Total;
+  readonly exchangeDifference: Total;
+  readonly income: Total;
+  readonly expenses: Total;
+  readonly netCashFlow: Total;
+  readonly spendingByCategory: readonly CategoryTotal[];
+  readonly recent: readonly TransactionDto[];
+  readonly budgets: readonly Budget[];
+  /** Amended in M5: rate rows used for the aggregate Totals. */
+  readonly ratesUsed: readonly Rate[];
+}
+
+export interface Period {
+  readonly from: string;
+  readonly to: string;
+  readonly income: Total;
+  readonly expenses: Total;
+  readonly netCashFlow: Total;
+}
+
+export interface IncomeExpenseReport {
+  readonly periods: readonly Period[];
+  readonly ratesUsed: readonly Rate[];
+}
+
+export interface CategoryReport {
+  readonly items: readonly CategoryTotal[];
+  readonly ratesUsed: readonly Rate[];
+}
+
+export interface BalancePoint {
+  readonly date: string;
+  readonly netWorth: Total;
+  readonly exchangeDifference: Total;
+}
+
+export interface BalanceReport {
+  readonly points: readonly BalancePoint[];
+  readonly ratesUsed: readonly Rate[];
 }
 
 // Request DTOs for budgets and manual rates (docs/planning/07-API-Contract.md section 8

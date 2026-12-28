@@ -184,6 +184,18 @@ export function SignUpScreen() {
             }}
             error={errors.legalAccepted ?? null}
           />
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Read the{' '}
+            <a
+              href="#/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-emerald-700 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:text-emerald-400 dark:focus-visible:ring-emerald-400"
+            >
+              Privacy Notice
+            </a>{' '}
+            before you accept it.
+          </p>
           <Button type="submit" fullWidth loading={submitting}>
             {submitting ? 'Creating account…' : 'Create account'}
           </Button>

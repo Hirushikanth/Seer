@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '../../components';
 import { ErrorState, LoadingState } from '../../components/States';
 import { apiGet } from '../../lib/api-client';
-import { useCurrencies } from '../../lib/meta';
+import { useCurrencies, useLegalVersions } from '../../lib/meta';
 import { useSession } from '../../lib/session-context';
 import type { User } from '../../lib/types';
 import { SETTINGS_QUERY_KEY } from './settings-payload';
@@ -23,6 +24,7 @@ export default function SettingsScreen() {
     queryFn: () => apiGet<AccountListDto>('/accounts'),
   });
   const currenciesQuery = useCurrencies();
+  const legalQuery = useLegalVersions();
 
   const heading = (
     <h1 id="settings-heading" className="text-2xl font-semibold tracking-tight">
@@ -91,6 +93,45 @@ export default function SettingsScreen() {
         currencies={currenciesQuery.data.items}
         readOnly={readOnly}
       />
+      <section
+        aria-labelledby="settings-legal-heading"
+        className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+      >
+        <h2 id="settings-legal-heading" className="text-lg font-semibold">
+          Legal
+        </h2>
+        {legalQuery.isPending ? (
+          <LoadingState label="Loading legal versions…" />
+        ) : legalQuery.isError ? (
+          <ErrorState
+            error={legalQuery.error}
+            title="Could not load legal versions"
+            onRetry={() => void legalQuery.refetch()}
+          />
+        ) : legalQuery.data !== undefined ? (
+          <>
+            <dl className="grid gap-2 text-sm sm:grid-cols-[minmax(0,12rem)_1fr]">
+              <dt className="text-slate-600 dark:text-slate-400">Terms of Service</dt>
+              <dd className="font-medium">Version {legalQuery.data.termsVersion} (current)</dd>
+              <dt className="text-slate-600 dark:text-slate-400">Privacy Notice</dt>
+              <dd className="font-medium">Version {legalQuery.data.privacyNoticeVersion} (current)</dd>
+            </dl>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Your profile records the terms and privacy notice versions you accepted at sign-up;
+              the versions currently in force are shown above. Read the{' '}
+              <Link
+                to="/privacy"
+                className="font-medium text-emerald-700 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:text-emerald-400 dark:focus-visible:ring-emerald-400"
+              >
+                Privacy Notice
+              </Link>
+              .
+            </p>
+          </>
+        ) : (
+          <LoadingState label="Loading legal versions…" />
+        )}
+      </section>
     </section>
   );
 }

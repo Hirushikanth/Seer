@@ -3,6 +3,7 @@ import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import {
+  apiErrorRequestId,
   apiErrorMessage,
   apiPostIdempotent,
   describeRateLimit,
@@ -105,6 +106,9 @@ export function ReverseDialog({
           {error !== null ? (
             <Alert variant="error" title="Could not reverse the transaction">
               <p>{reverseErrorMessage(error)}</p>
+              {apiErrorRequestId(error) !== null ? (
+                <p className="mt-1 text-xs opacity-80">Reference: {apiErrorRequestId(error)}</p>
+              ) : null}
             </Alert>
           ) : null}
           <p>

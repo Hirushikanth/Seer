@@ -276,11 +276,11 @@ interface SendResult<T> {
   readonly response: Response;
 }
 
-async function send<T>(
+async function request(
   method: HttpMethod,
   path: string,
   options: RequestOptions = {},
-): Promise<SendResult<T>> {
+): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
   const init: RequestInit = { method, credentials: 'same-origin', headers };
   if (options.signal !== undefined) init.signal = options.signal;
@@ -313,7 +313,15 @@ async function send<T>(
     }
     throw error;
   }
+  return response;
+}
 
+async function send<T>(
+  method: HttpMethod,
+  path: string,
+  options: RequestOptions = {},
+): Promise<SendResult<T>> {
+  const response = await request(method, path, options);
   return { data: await parseSuccessBody<T>(response), response };
 }
 
@@ -363,6 +371,59 @@ export async function apiDelete<T = void>(
 ): Promise<T> {
   const { data } = await send<T>('DELETE', path, options);
   return data;
+}
+
+// --- File downloads ------------------------------------------------------------------------
+
+export interface DownloadResult {
+  readonly blob: Blob;
+  /** Filename parsed from Content-Disposition, or the endpoint's fallback when absent. */
+  readonly filename: string;
+  readonly contentType: string | null;
+}
+
+/** Parses RFC 6266 Content-Disposition filenames (filename* preferred, then filename). */
+export function parseAttachmentFilename(header: string | null): string | null {
+  if (header === null) return null;
+  const extended = /filename\*\s*=\s*([^;]+)/i.exec(header);
+  if (extended?.[1] !== undefined) {
+    const raw = extended[1].trim().replace(/^["']|["']$/g, '');
+    const separator = raw.indexOf("''");
+    const encoded = separator >= 0 ? raw.slice(separator + 2) : raw;
+    try {
+      const decoded = decodeURIComponent(encoded);
+      if (decoded !== '') return decoded;
+    } catch {
+      // Fall through to the plain filename parameter.
+    }
+  }
+  const simple = /filename\s*=\s*("([^"]*)"|[^;]+)/i.exec(header);
+  if (simple !== null) {
+    const value = (simple[2] ?? simple[1] ?? '').trim();
+    if (value !== '') return value;
+  }
+  return null;
+}
+
+/**
+ * POST that downloads a file response (POST /profile/export). Error envelopes are parsed into
+ * ApiError exactly like JSON requests (including Retry-After on 429); the response body is read
+ * as a Blob and the attachment filename from Content-Disposition.
+ */
+export async function apiPostDownload(
+  path: string,
+  body?: unknown,
+  options?: Omit<RequestOptions, 'body'>,
+): Promise<DownloadResult> {
+  const headers: Record<string, string> = { Accept: '*/*', ...options?.headers };
+  const requestOptions: RequestOptions =
+    body === undefined
+      ? { ...options, headers }
+      : { ...options, headers, body };
+  const response = await request('POST', path, requestOptions);
+  const filename = parseAttachmentFilename(response.headers.get('Content-Disposition')) ?? 'seer-export';
+  const blob = await response.blob();
+  return { blob, filename, contentType: response.headers.get('Content-Type') };
 }
 
 function withIdempotencyKey(error: unknown, key: string): unknown {

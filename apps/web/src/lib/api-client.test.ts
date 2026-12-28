@@ -8,6 +8,7 @@ import {
   apiPatch,
   apiPatchIdempotent,
   apiPost,
+  apiPostDownload,
   apiPostIdempotent,
   apiPut,
   apiPutIdempotent,
@@ -18,6 +19,7 @@ import {
   isApiError,
   newIdempotencyKey,
   onApiEvent,
+  parseAttachmentFilename,
   setCsrfToken,
 } from './api-client';
 
@@ -435,5 +437,109 @@ describe('idempotency helpers', () => {
     await apiPost('/session/reauth', { password: 'x' });
     expect(requestAt().headers.has('Idempotency-Key')).toBe(false);
     expect(getCsrfToken()).toBeNull();
+  });
+});
+
+describe('file downloads', () => {
+  it('parses RFC 6266 Content-Disposition filenames', () => {
+    expect(parseAttachmentFilename(null)).toBeNull();
+    expect(parseAttachmentFilename('attachment; filename="seer-export.json"')).toBe(
+      'seer-export.json',
+    );
+    expect(parseAttachmentFilename('attachment; filename=seer-export.csv')).toBe('seer-export.csv');
+    expect(
+      parseAttachmentFilename("attachment; filename*=UTF-8''seer-export-%C3%A9.zip"),
+    ).toBe('seer-export-é.zip');
+    expect(
+      parseAttachmentFilename('attachment; filename="fallback.zip"; filename*=UTF-8\'\'seer%20data.zip'),
+    ).toBe('seer data.zip');
+    expect(parseAttachmentFilename('attachment')).toBeNull();
+    expect(parseAttachmentFilename("attachment; filename*=UTF-8''%E0%A4%A")).toBeNull();
+  });
+
+  it('POSTs the export request with CSRF and returns the Blob, filename and content type', async () => {
+    setCsrfToken('csrf-export');
+    fetchMock.mockResolvedValueOnce(
+      new Response('{"hello":"world"}', {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Disposition': 'attachment; filename="seer-export.json"',
+          'Cache-Control': 'no-store',
+        },
+      }),
+    );
+    const result = await apiPostDownload('/profile/export', { format: 'json' });
+    expect(result.filename).toBe('seer-export.json');
+    expect(result.contentType).toBe('application/json');
+    expect(result.blob).toBeInstanceOf(Blob);
+    expect(await result.blob.text()).toBe('{"hello":"world"}');
+    const { url, init, headers } = requestAt();
+    expect(url).toBe('/api/v1/profile/export');
+    expect(init.method).toBe('POST');
+    expect(init.credentials).toBe('same-origin');
+    expect(headers.get('Content-Type')).toBe('application/json');
+    expect(headers.get('Accept')).toBe('*/*');
+    expect(headers.get('X-CSRF-Token')).toBe('csrf-export');
+    expect(JSON.parse(String(init.body))).toEqual({ format: 'json' });
+  });
+
+  it('falls back to seer-export when Content-Disposition is missing and supports filename*', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Blob(['zip-bytes']), {
+        status: 200,
+        headers: { 'Content-Type': 'application/zip' },
+      }),
+    );
+    const fallback = await apiPostDownload('/profile/export', { format: 'csv' });
+    expect(fallback.filename).toBe('seer-export');
+    expect(fallback.contentType).toBe('application/zip');
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Blob(['zip-bytes']), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': "attachment; filename*=UTF-8''seer-account.zip",
+        },
+      }),
+    );
+    const named = await apiPostDownload('/profile/export', { format: 'csv' });
+    expect(named.filename).toBe('seer-account.zip');
+  });
+
+  it('parses error envelopes and Retry-After on download failures', async () => {
+    fetchMock.mockResolvedValueOnce(
+      errorResponse(
+        429,
+        {
+          error: {
+            code: 'RATE_LIMITED',
+            message: 'Too many requests. Try again later.',
+            requestId: 'req-export-429',
+          },
+        },
+        { 'Retry-After': '60' },
+      ),
+    );
+    const failure = (await apiPostDownload('/profile/export', { format: 'json' }).catch(
+      (error: unknown) => error,
+    )) as ApiError;
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(failure.status).toBe(429);
+    expect(failure.code).toBe('RATE_LIMITED');
+    expect(failure.retryAfterSeconds).toBe(60);
+    expect(failure.requestId).toBe('req-export-429');
+    expect(describeRateLimit(failure)).toBe('Too many requests. Try again in 60 seconds.');
+  });
+
+  it('wraps network failures on downloads in ApiError NETWORK_ERROR', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const failure = (await apiPostDownload('/profile/export', { format: 'json' }).catch(
+      (error: unknown) => error,
+    )) as ApiError;
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(failure.code).toBe('NETWORK_ERROR');
+    expect(failure.status).toBe(0);
   });
 });

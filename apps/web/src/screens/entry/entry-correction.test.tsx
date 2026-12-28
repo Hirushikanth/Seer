@@ -233,6 +233,7 @@ describe('EntryScreen — correction mode', () => {
     expect(screen.getByLabelText('Amount 2')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText('Line must add up.')).toBeInTheDocument();
     expect(screen.queryByText('Transaction corrected')).not.toBeInTheDocument();
+    await expectNoA11yViolations(document.body);
   });
 
   it('surfaces a LINKED_REFUNDS_EXIST conflict as an alert', async () => {

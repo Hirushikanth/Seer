@@ -12,7 +12,7 @@ export const LABEL_CLASSES = 'block text-sm font-medium text-slate-800 dark:text
 
 // aria-invalid drives the error border; focus-visible supplies the 3:1 focus indicator.
 export const INPUT_CLASSES =
-  'block w-full rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 aria-invalid:border-red-700 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus-visible:ring-emerald-400 dark:focus-visible:ring-offset-slate-900 dark:disabled:bg-slate-900 dark:disabled:text-slate-400 dark:aria-invalid:border-red-400';
+  'block w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 aria-invalid:border-red-700 dark:border-slate-500 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus-visible:ring-emerald-400 dark:focus-visible:ring-offset-slate-900 dark:disabled:bg-slate-900 dark:disabled:text-slate-400 dark:aria-invalid:border-red-400';
 
 export const HINT_CLASSES = 'text-sm text-slate-600 dark:text-slate-400';
 export const ERROR_CLASSES = 'text-sm font-medium text-red-700 dark:text-red-400';

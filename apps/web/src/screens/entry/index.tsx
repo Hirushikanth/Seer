@@ -20,7 +20,7 @@ function parseTypeParam(raw: string | null): EntryType | null {
 }
 
 const ACTION_LINK_CLASSES =
-  'inline-flex items-center justify-center rounded-lg border border-slate-400 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800';
+  'inline-flex items-center justify-center rounded-lg border border-slate-500 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 dark:border-slate-500 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800';
 
 function CorrectionEntry({ transactionId }: { readonly transactionId: string }) {
   const query = useQuery({

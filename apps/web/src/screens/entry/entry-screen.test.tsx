@@ -793,6 +793,21 @@ describe('EntryScreen — idempotency retry and error mapping', () => {
     expect(screen.getByText('Line amount allows 2 decimal places.')).toBeInTheDocument();
     expect(screen.getByText('Enter a valid tag.')).toBeInTheDocument();
     expect(screen.getByText('Reference: req-422')).toBeInTheDocument();
+    const tagsGroup = screen.getByRole('group', { name: 'Tags' });
+    expect(tagsGroup).toHaveAttribute('aria-describedby');
+    expect(
+      document.getElementById(tagsGroup.getAttribute('aria-describedby') ?? ''),
+    ).toHaveTextContent('Enter a valid tag.');
+    await expectNoA11yViolations(document.body);
+  });
+
+  it('has no axe violations with client-side validation errors', async () => {
+    await renderEntry();
+    fireEvent.click(screen.getByRole('button', { name: 'Post now' }));
+    expect(screen.getByText('Choose an account.')).toBeInTheDocument();
+    expect(screen.getByText('This field is required.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Amount')).toHaveAttribute('aria-invalid', 'true');
+    await expectNoA11yViolations(document.body);
   });
 
   it('shows descriptive alerts for 409 conflicts such as archived accounts and tags', async () => {

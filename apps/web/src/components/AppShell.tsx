@@ -1,6 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { useLocation } from '../lib/router';
-import { APP_ROUTES } from '../routes';
+import { NAV_ROUTES } from '../routes';
 import { Alert } from './Alert';
 import { Button } from './Button';
 import { cx } from './field-utils';
@@ -55,7 +55,7 @@ export function AppShell({ user, suspended = false, onSignOut, children }: AppSh
             </span>
           ) : (
             <Link
-              to="/entry"
+              to="/dashboard"
               className="rounded-md text-lg font-semibold tracking-tight text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 dark:text-slate-100 dark:focus-visible:ring-emerald-400"
             >
               Seer
@@ -63,7 +63,7 @@ export function AppShell({ user, suspended = false, onSignOut, children }: AppSh
           )}
           <nav aria-label="Primary" className="order-3 w-full sm:order-2 sm:w-auto sm:flex-1">
             <ul className="flex flex-wrap items-center gap-1">
-              {APP_ROUTES.map((route) => {
+              {NAV_ROUTES.map((route) => {
                 const current = isCurrentPath(location.path, route.path);
                 return (
                   <li key={route.path}>
@@ -111,6 +111,19 @@ export function AppShell({ user, suspended = false, onSignOut, children }: AppSh
         ) : null}
         {children}
       </main>
+      <footer className="border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-3 text-sm text-slate-600 dark:text-slate-400">
+          <span>Seer — personal finance</span>
+          {suspended ? null : (
+            <Link
+              to="/privacy"
+              className="rounded-sm font-medium text-emerald-700 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:text-emerald-400 dark:focus-visible:ring-emerald-400"
+            >
+              Privacy notice
+            </Link>
+          )}
+        </div>
+      </footer>
     </div>
   );
 }

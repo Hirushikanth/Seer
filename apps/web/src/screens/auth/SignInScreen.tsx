@@ -111,7 +111,16 @@ export function SignInScreen() {
             className="font-medium text-emerald-700 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:text-emerald-400 dark:focus-visible:ring-emerald-400"
           >
             Reset with a recovery code
-          </Link>
+          </Link>{' '}
+          ·{' '}
+          <a
+            href="#/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-emerald-700 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:text-emerald-400 dark:focus-visible:ring-emerald-400"
+          >
+            Privacy notice
+          </a>
         </p>
       }
     >

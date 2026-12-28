@@ -746,7 +746,7 @@ export function EntryForm(props: EntryFormProps) {
           </Link>
           <Link
             to="/history"
-            className="inline-flex items-center justify-center rounded-lg border border-slate-400 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center justify-center rounded-lg border border-slate-500 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 dark:border-slate-500 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
           >
             View history
           </Link>
@@ -837,8 +837,12 @@ export function EntryForm(props: EntryFormProps) {
   // --- render helpers -------------------------------------------------------------------------
 
   function renderTypeSelector(): ReactNode {
+    const typeErrorId = `entry-type-error-${uid}`;
     return (
-      <fieldset className="space-y-1.5">
+      <fieldset
+        className="space-y-1.5"
+        aria-describedby={fieldErrors['type'] !== undefined ? typeErrorId : undefined}
+      >
         <legend className={LABEL_CLASSES}>Entry type</legend>
         <div className="mt-1.5 flex flex-wrap gap-2">
           {ENTRY_TYPES.map((type) => {
@@ -858,8 +862,8 @@ export function EntryForm(props: EntryFormProps) {
                 <span
                   className={cx(
                     'inline-flex items-center rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors',
-                    'border-slate-400 bg-white text-slate-800 peer-checked:border-emerald-700 peer-checked:bg-emerald-700 peer-checked:text-white',
-                    'peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600 peer-focus-visible:ring-offset-2 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:peer-checked:border-emerald-600 dark:peer-checked:bg-emerald-700',
+                    'border-slate-500 bg-white text-slate-800 peer-checked:border-emerald-700 peer-checked:bg-emerald-700 peer-checked:text-white',
+                    'peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600 peer-focus-visible:ring-offset-2 dark:border-slate-500 dark:bg-slate-900 dark:text-slate-200 dark:peer-checked:border-emerald-600 dark:peer-checked:bg-emerald-700',
                     disabled ? 'opacity-70' : false,
                   )}
                 >
@@ -875,7 +879,7 @@ export function EntryForm(props: EntryFormProps) {
             transaction.
           </p>
         ) : null}
-        <FieldError id={`entry-type-error-${uid}`} message={fieldErrors['type'] ?? null} />
+        <FieldError id={typeErrorId} message={fieldErrors['type'] ?? null} />
       </fieldset>
     );
   }
@@ -967,18 +971,25 @@ export function EntryForm(props: EntryFormProps) {
     } else {
       content = null;
     }
+    const purchaseErrorId = `entry-original-transaction-error-${uid}`;
+    const purchaseError = fieldErrors['originalTransactionId'] ?? null;
     return (
       <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             Original purchase
           </h2>
-          <Button variant="secondary" size="sm" onClick={() => setPickerOpen(true)}>
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-describedby={purchaseError !== null ? purchaseErrorId : undefined}
+            onClick={() => setPickerOpen(true)}
+          >
             {values.originalTransactionId === '' ? 'Choose purchase' : 'Change purchase'}
           </Button>
         </div>
         {content}
-        <FieldError message={fieldErrors['originalTransactionId'] ?? null} />
+        <FieldError id={purchaseErrorId} message={purchaseError} />
       </div>
     );
   }
@@ -1302,8 +1313,13 @@ export function EntryForm(props: EntryFormProps) {
 
   function renderTags(): ReactNode {
     const count = values.tagIds.length;
+    const tagErrorId = `entry-tags-error-${uid}`;
+    const tagError = fieldErrors['tagIds'];
     return (
-      <fieldset className="space-y-2">
+      <fieldset
+        className="space-y-2"
+        aria-describedby={tagError !== undefined ? tagErrorId : undefined}
+      >
         <legend className={LABEL_CLASSES}>Tags</legend>
         <p className={HINT_CLASSES}>
           {count} of {String(MAX_TAGS_PER_ENTRY)} tags selected. Up to {String(MAX_TAGS_PER_ENTRY)}{' '}
@@ -1336,7 +1352,7 @@ export function EntryForm(props: EntryFormProps) {
             })}
           </div>
         )}
-        <FieldError message={fieldErrors['tagIds'] ?? null} />
+        <FieldError id={tagErrorId} message={tagError ?? null} />
       </fieldset>
     );
   }
@@ -1557,7 +1573,7 @@ export function EntryForm(props: EntryFormProps) {
                   <button
                     type="button"
                     onClick={() => handleSelectPurchase(transaction)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                    className="w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:border-slate-500 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
                   >
                     <span className="block font-medium">
                       {formatDate(transaction.date, dateFormat)} · {transaction.payee ?? 'No payee'}{' '}

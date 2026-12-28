@@ -31,7 +31,7 @@ export function Checkbox({
           aria-invalid={error ? true : undefined}
           aria-describedby={ids.describedBy}
           className={cx(
-            'mt-0.5 size-4 shrink-0 rounded border-slate-400 accent-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:border-slate-500 dark:accent-emerald-500 dark:focus-visible:ring-emerald-400 dark:focus-visible:ring-offset-slate-900',
+            'mt-0.5 size-4 shrink-0 rounded border-slate-500 accent-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:border-slate-500 dark:accent-emerald-500 dark:focus-visible:ring-emerald-400 dark:focus-visible:ring-offset-slate-900',
             className,
           )}
         />

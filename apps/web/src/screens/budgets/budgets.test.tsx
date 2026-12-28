@@ -136,6 +136,8 @@ function makeBudget(overrides: Partial<Budget> = {}): Budget {
     percentUsed: '0',
     state: 'OK',
     uncovered: [],
+    ratesUsed: [],
+    limitConversion: null,
   };
   return { ...base, ...overrides };
 }

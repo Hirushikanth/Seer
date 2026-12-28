@@ -51,6 +51,27 @@ function installCalmApi(): void {
     switch (path) {
       case '/meta/currencies':
         return { items: CURRENCIES } as never;
+      case '/meta/legal':
+        return { termsVersion: '2026-01', privacyNoticeVersion: '2026-01' } as never;
+      case '/dashboard':
+        return {
+          accounts: [],
+          netWorth: { amount: '0.00', currency: 'LKR', uncovered: [] },
+          exchangeDifference: { amount: '0.00', currency: 'LKR', uncovered: [] },
+          income: { amount: '0.00', currency: 'LKR', uncovered: [] },
+          expenses: { amount: '0.00', currency: 'LKR', uncovered: [] },
+          netCashFlow: { amount: '0.00', currency: 'LKR', uncovered: [] },
+          spendingByCategory: [],
+          recent: [],
+          budgets: [],
+          ratesUsed: [],
+        } as never;
+      case '/reports/income-expense':
+        return { periods: [], ratesUsed: [] } as never;
+      case '/reports/categories':
+        return { items: [], ratesUsed: [] } as never;
+      case '/reports/balance-history':
+        return { points: [], ratesUsed: [] } as never;
       case '/accounts':
         return { items: [] } as never;
       case '/categories':
@@ -67,6 +88,10 @@ function installCalmApi(): void {
         return { items: [] } as never;
       case '/settings':
         return user as never;
+      case '/sessions':
+        return { items: [] } as never;
+      case '/trusted-devices':
+        return { items: [] } as never;
       default:
         throw new Error(`Unexpected GET ${path}`);
     }
@@ -136,9 +161,26 @@ describe('App shell (authenticated)', () => {
     );
     const nav = screen.getByRole('navigation', { name: 'Primary' });
     expect(nav).toBeInTheDocument();
-    for (const label of ['Accounts', 'Categories', 'Tags', 'New entry', 'Drafts', 'History', 'Budgets', 'Rates', 'Settings']) {
+    for (const label of [
+      'Dashboard',
+      'Accounts',
+      'Categories',
+      'Tags',
+      'New entry',
+      'Drafts',
+      'History',
+      'Budgets',
+      'Rates',
+      'Reports',
+      'Settings',
+    ]) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
     }
+    expect(screen.queryByRole('link', { name: 'Security' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Privacy notice' })).toHaveAttribute(
+      'href',
+      '#/privacy',
+    );
     expect(screen.getByRole('link', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Settings' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
@@ -163,6 +205,7 @@ describe('App shell (authenticated)', () => {
   });
 
   it.each([
+    ['/dashboard', 'Dashboard'],
     ['/accounts', 'Accounts'],
     ['/categories', 'Categories'],
     ['/tags', 'Tags'],
@@ -171,7 +214,9 @@ describe('App shell (authenticated)', () => {
     ['/history', 'History'],
     ['/budgets', 'Budgets'],
     ['/rates', 'Manual rates'],
+    ['/reports', 'Reports'],
     ['/settings', 'Settings'],
+    ['/settings/security', 'Security'],
   ])('renders the %s screen against mocked API data without error states', async (path, heading) => {
     renderAppAt(path);
     expect(await findHeading(heading)).toBeInTheDocument();
@@ -184,16 +229,19 @@ describe('App shell (authenticated)', () => {
   it('renders a not-found block for unknown routes', async () => {
     renderAppAt('/nope');
     expect(await findHeading('Page not found')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Go to New entry' })).toHaveAttribute('href', '#/entry');
+    expect(screen.getByRole('link', { name: 'Go to Dashboard' })).toHaveAttribute(
+      'href',
+      '#/dashboard',
+    );
   });
 
   it('redirects the root path and auth routes to the default screen when authenticated', async () => {
     renderAppAt('/');
-    await findHeading('New entry');
-    expect(window.location.hash).toBe('#/entry');
+    await findHeading('Dashboard');
+    expect(window.location.hash).toBe('#/dashboard');
 
     act(() => navigate('/signin'));
-    await waitFor(() => expect(window.location.hash).toBe('#/entry'));
+    await waitFor(() => expect(window.location.hash).toBe('#/dashboard'));
   });
 
   it('shows the pending trusted-device reset banner', async () => {
@@ -224,6 +272,29 @@ describe('App shell (authenticated)', () => {
 });
 
 describe('App states', () => {
+  it('renders the public privacy page without a session and with a back link when signed in', async () => {
+    window.history.replaceState(null, '', '/#/privacy');
+    vi.mocked(fetchSession).mockRejectedValueOnce(
+      new ApiError({ status: 401, code: 'UNAUTHENTICATED', message: 'Authentication is required.' }),
+    );
+    renderAppAt('/privacy');
+    expect(await findHeading('Privacy Notice')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/Current notice version:/)).toHaveTextContent('2026-01'));
+    expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Primary' })).not.toBeInTheDocument();
+    await expectNoA11yViolations(document.body);
+  });
+
+  it('shows the privacy page with an in-app back link when signed in', async () => {
+    renderAppAt('/privacy');
+    expect(await findHeading('Privacy Notice')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Seer' })).toHaveAttribute(
+      'href',
+      '#/dashboard',
+    );
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
+  });
+
   it('shows the sign-in screen when unauthenticated at the root', async () => {
     vi.mocked(fetchSession).mockRejectedValue(
       new ApiError({ status: 401, code: 'UNAUTHENTICATED', message: 'Authentication is required.' }),

@@ -483,11 +483,11 @@ describe('HistoryScreen — results', () => {
     await screen.findByText('Keells');
     const [expenseRow, incomeRow] = transactionRows();
 
-    expect(within(expenseRow!).getByRole('link', { name: 'Correct' })).toHaveAttribute(
+    expect(within(expenseRow!).getByRole('link', { name: `Correct transaction ${TX_EXPENSE.slice(0, 8)}` })).toHaveAttribute(
       'href',
       `#/entry?correct=${TX_EXPENSE}`,
     );
-    expect(within(expenseRow!).getByRole('link', { name: 'Refund' })).toHaveAttribute(
+    expect(within(expenseRow!).getByRole('link', { name: `Refund transaction ${TX_EXPENSE.slice(0, 8)}` })).toHaveAttribute(
       'href',
       `#/entry?type=refund&original=${TX_EXPENSE}`,
     );
@@ -495,11 +495,11 @@ describe('HistoryScreen — results', () => {
       within(expenseRow!).getByRole('button', { name: /reverse transaction/i }),
     ).toBeInTheDocument();
 
-    expect(within(incomeRow!).getByRole('link', { name: 'Correct' })).toHaveAttribute(
+    expect(within(incomeRow!).getByRole('link', { name: `Correct transaction ${TX_INCOME.slice(0, 8)}` })).toHaveAttribute(
       'href',
       `#/entry?correct=${TX_INCOME}`,
     );
-    expect(within(incomeRow!).queryByRole('link', { name: 'Refund' })).not.toBeInTheDocument();
+    expect(within(incomeRow!).queryByRole('link', { name: /^Refund transaction/ })).not.toBeInTheDocument();
   });
 
   it('hides actions on reversal and already-reversed rows and links back to the original', async () => {
@@ -511,14 +511,14 @@ describe('HistoryScreen — results', () => {
     await screen.findAllByText('Pharmacy');
     const [reversedRow, reversalRow] = transactionRows();
 
-    expect(within(reversalRow!).queryByRole('link', { name: 'Correct' })).not.toBeInTheDocument();
-    expect(within(reversalRow!).queryByRole('link', { name: 'Refund' })).not.toBeInTheDocument();
+    expect(within(reversalRow!).queryByRole('link', { name: /^Correct transaction/ })).not.toBeInTheDocument();
+    expect(within(reversalRow!).queryByRole('link', { name: /^Refund transaction/ })).not.toBeInTheDocument();
     expect(
       within(reversalRow!).queryByRole('button', { name: /reverse transaction/i }),
     ).not.toBeInTheDocument();
 
-    expect(within(reversedRow!).queryByRole('link', { name: 'Correct' })).not.toBeInTheDocument();
-    expect(within(reversedRow!).queryByRole('link', { name: 'Refund' })).not.toBeInTheDocument();
+    expect(within(reversedRow!).queryByRole('link', { name: /^Correct transaction/ })).not.toBeInTheDocument();
+    expect(within(reversedRow!).queryByRole('link', { name: /^Refund transaction/ })).not.toBeInTheDocument();
     expect(
       within(reversedRow!).queryByRole('button', { name: /reverse transaction/i }),
     ).not.toBeInTheDocument();
@@ -749,6 +749,8 @@ describe('HistoryScreen — reversal confirm dialog', () => {
     const alert = await within(dialog).findByRole('alert');
     expect(alert).toHaveTextContent('This transaction has already been reversed.');
     expect(alert).toHaveTextContent('Could not reverse the transaction');
+    expect(alert).toHaveTextContent('Reference: req-409-a');
+    await expectNoA11yViolations(document.body, { disableRules: ['region'] });
   });
 
   it('surfaces LINKED_REFUNDS_EXIST as an alert in the dialog', async () => {

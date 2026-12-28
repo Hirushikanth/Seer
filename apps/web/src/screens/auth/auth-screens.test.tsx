@@ -132,7 +132,7 @@ describe('SignInScreen', () => {
     await waitFor(() =>
       expect(signIn).toHaveBeenCalledWith({ username: 'Alice', password: 'a long enough passphrase' }),
     );
-    await findHeading('New entry');
+    await findHeading('Dashboard');
     expect(getCsrfToken()).toBe('csrf-login');
     expect(screen.getByText('alice')).toBeInTheDocument();
   });
@@ -237,7 +237,7 @@ describe('SignInScreen', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /stored these recovery codes/i }));
     expect(continueButton).toBeEnabled();
     fireEvent.click(continueButton);
-    await findHeading('New entry');
+    await findHeading('Dashboard');
     expect(getCsrfToken()).toBe('csrf-deletion');
   });
 });
@@ -336,9 +336,9 @@ describe('SignUpScreen', () => {
     expect(continueButton).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox', { name: /stored these recovery codes/i }));
     fireEvent.click(continueButton);
-    await findHeading('New entry');
+    await findHeading('Dashboard');
     expect(getCsrfToken()).toBe('csrf-signup');
-    expect(window.location.hash).toBe('#/entry');
+    expect(window.location.hash).toBe('#/dashboard');
   });
 
   it('reports a taken username on the field', async () => {
@@ -404,6 +404,32 @@ describe('SignUpScreen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Too many requests. Try again in 120 seconds.',
     );
+  });
+
+  it('has no axe violations with validation errors and on the one-time recovery codes panel', async () => {
+    await renderSignedOut('/signup', 'Create your account');
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(screen.getByLabelText('Username')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('checkbox', { name: /18 years or older/i })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    await expectNoA11yViolations(document.body);
+
+    vi.mocked(signUp).mockResolvedValue({
+      user,
+      csrfToken: 'csrf-signup-a11y',
+      recoveryCodes: CODES,
+    });
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'alice' } });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'correct horse battery staple' },
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: /18 years or older/i }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /accept the Terms of Service/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await findHeading('Save your recovery codes');
+    await expectNoA11yViolations(document.body);
   });
 });
 

@@ -180,3 +180,67 @@ export interface CurrencyItem {
 export interface CurrencyList {
   items: CurrencyItem[];
 }
+
+export type ExportFormat = 'json' | 'csv';
+
+export interface PrivacyRequest {
+  contact: string;
+  message: string;
+}
+
+export interface PrivacyRequestAccepted {
+  accepted: true;
+}
+
+export interface ExportRequest {
+  format: ExportFormat;
+}
+
+export interface PasswordConfirm {
+  password: string;
+}
+
+export interface PasswordChange {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface Rotated {
+  csrfToken: string;
+  recoveryCodes: RecoveryCode[];
+}
+
+export interface SessionItem {
+  id: Uuid;
+  current: boolean;
+  createdAt: Timestamp;
+  lastSeenAt: Timestamp;
+  deviceName: string | null;
+}
+
+export interface SessionList {
+  items: SessionItem[];
+}
+
+export interface Device {
+  id: Uuid;
+  name: string;
+  platform: string;
+  current: boolean;
+  lastUsedAt: Timestamp;
+  expiresAt: Timestamp;
+}
+
+export interface DeviceList {
+  items: Device[];
+}
+
+export interface DeletionRequest {
+  password: string;
+  confirm: 'DELETE MY ACCOUNT';
+}
+
+export interface Deletion {
+  requestedAt: Timestamp;
+  effectiveAt: Timestamp;
+}

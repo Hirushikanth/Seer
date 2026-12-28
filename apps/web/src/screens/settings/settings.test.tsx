@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, apiGet, apiPatch } from '../../lib/api-client';
 import type { User } from '../../lib/types';
@@ -102,6 +102,9 @@ function installApi(settingsUser: User, accounts: readonly AccountOptionDto[] = 
   vi.mocked(apiGet).mockImplementation(async (path: string) => {
     if (path === '/settings') return settingsUser as never;
     if (path === '/accounts') return { items: accounts } as never;
+    if (path === '/meta/legal') {
+      return { termsVersion: '2026-01', privacyNoticeVersion: '2026-01' } as never;
+    }
     throw new Error(`Unexpected GET ${path}`);
   });
 }
@@ -176,6 +179,24 @@ describe('SettingsScreen — loading and rendering', () => {
     await expectNoA11yViolations(document.body);
   });
 
+  it('shows a read-only Legal section with the current legal versions and a privacy notice link', async () => {
+    renderSettings();
+    await findForm();
+    const legal = await screen.findByRole('region', { name: 'Legal' });
+    expect(legal).toHaveTextContent('Terms of Service');
+    expect(legal).toHaveTextContent('Version 2026-01 (current)');
+    expect(legal).toHaveTextContent('Privacy Notice');
+    expect(legal).toHaveTextContent(
+      'Your profile records the terms and privacy notice versions you accepted at sign-up',
+    );
+    expect(within(legal).getByRole('link', { name: 'Privacy Notice' })).toHaveAttribute(
+      'href',
+      '#/privacy',
+    );
+    expect(within(legal).queryByRole('button')).not.toBeInTheDocument();
+    await expectNoA11yViolations(document.body);
+  });
+
   it('shows an error state with retry when settings fail to load', async () => {
     let fail = true;
     vi.mocked(apiGet).mockImplementation(async (path: string) => {
@@ -191,6 +212,9 @@ describe('SettingsScreen — loading and rendering', () => {
         return makeUser() as never;
       }
       if (path === '/accounts') return { items: ACCOUNTS } as never;
+      if (path === '/meta/legal') {
+        return { termsVersion: '2026-01', privacyNoticeVersion: '2026-01' } as never;
+      }
       throw new Error(`Unexpected GET ${path}`);
     });
     renderSettings();

@@ -6,14 +6,18 @@
 // - Entry "Save draft" → #/drafts lists it → post → exactly one draft-post call, no /transactions.
 // - Settings theme change applies globally and is persisted in the PATCH /settings payload.
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import {
+  ApiError,
+  apiDelete,
   apiDeleteIdempotent,
   apiGet,
   apiPatch,
   apiPatchIdempotent,
+  apiPost,
+  apiPostDownload,
   apiPostIdempotent,
   apiPutIdempotent,
   setCsrfToken,
@@ -56,11 +60,56 @@ vi.mock('./lib/api-client', async (importOriginal) => {
     apiGet: vi.fn(),
     apiPatch: vi.fn(),
     apiPatchIdempotent: vi.fn(),
+    apiPost: vi.fn(),
+    apiPostDownload: vi.fn(),
     apiPostIdempotent: vi.fn(),
     apiPutIdempotent: vi.fn(),
+    apiDelete: vi.fn(),
     apiDeleteIdempotent: vi.fn(),
   };
 });
+
+const FLOW_RATE = {
+  id: '1',
+  base: 'USD',
+  quote: 'LKR',
+  date: '2026-12-27',
+  rate: '300',
+  source: 'MANUAL',
+};
+
+const FLOW_DASHBOARD = {
+  accounts: [
+    {
+      id: 'a1000000-0000-4000-8000-000000000009',
+      name: 'Bank USD',
+      type: 'BANK',
+      currency: 'USD',
+      status: 'ACTIVE',
+      description: null,
+      balance: '100.00',
+      reportingValue: {
+        amount: '30000.00',
+        currency: 'LKR',
+        rate: '300',
+        rateDate: '2026-12-27',
+        source: 'MANUAL',
+      },
+      withdrawalFee: '2.00',
+      card: null,
+      warnings: [],
+    },
+  ],
+  netWorth: { amount: '30000.00', currency: 'LKR', uncovered: [] },
+  exchangeDifference: { amount: '-1000.00', currency: 'LKR', uncovered: [] },
+  income: { amount: '50000.00', currency: 'LKR', uncovered: [] },
+  expenses: { amount: '12000.50', currency: 'LKR', uncovered: [] },
+  netCashFlow: { amount: '37999.50', currency: 'LKR', uncovered: [] },
+  spendingByCategory: [],
+  recent: [],
+  budgets: [],
+  ratesUsed: [FLOW_RATE],
+};
 
 function makeUser(preferences: Partial<User['preferences']> = {}): User {
   return {
@@ -123,6 +172,58 @@ function installFlowApi(options: FlowApiOptions = {}): void {
           return { items: options.drafts?.() ?? [], nextCursor: null } as never;
         case '/settings':
           return user as never;
+        case '/meta/legal':
+          return { termsVersion: '2026-01', privacyNoticeVersion: '2026-01' } as never;
+        case '/dashboard':
+          return FLOW_DASHBOARD as never;
+        case '/reports/income-expense':
+          return {
+            periods: [
+              {
+                from: '2026-11-01',
+                to: '2026-11-30',
+                income: { amount: '50000.00', currency: 'LKR', uncovered: [] },
+                expenses: { amount: '12000.50', currency: 'LKR', uncovered: [] },
+                netCashFlow: { amount: '37999.50', currency: 'LKR', uncovered: [] },
+              },
+            ],
+            ratesUsed: [FLOW_RATE],
+          } as never;
+        case '/reports/categories':
+          return {
+            items: [
+              {
+                categoryId: CAT_FOOD.id,
+                total: { amount: '12000.50', currency: 'LKR', uncovered: [] },
+              },
+            ],
+            ratesUsed: [FLOW_RATE],
+          } as never;
+        case '/reports/balance-history':
+          return {
+            points: [
+              {
+                date: '2026-11-30',
+                netWorth: { amount: '75000.00', currency: 'LKR', uncovered: [] },
+                exchangeDifference: { amount: '-1000.00', currency: 'LKR', uncovered: [] },
+              },
+            ],
+            ratesUsed: [FLOW_RATE],
+          } as never;
+        case '/sessions':
+          return {
+            items: [
+              {
+                id: 'sess-flow-1',
+                current: true,
+                createdAt: '2026-12-01T00:00:00.000Z',
+                lastSeenAt: '2026-12-28T10:00:00.000Z',
+                deviceName: 'Flow browser',
+              },
+            ],
+          } as never;
+        case '/trusted-devices':
+          return { items: [] } as never;
         default:
           if (path.startsWith('/transactions/')) {
             const id = path.slice('/transactions/'.length);
@@ -158,8 +259,11 @@ beforeEach(() => {
   vi.mocked(apiGet).mockReset();
   vi.mocked(apiPatch).mockReset();
   vi.mocked(apiPatchIdempotent).mockReset();
+  vi.mocked(apiPost).mockReset();
+  vi.mocked(apiPostDownload).mockReset();
   vi.mocked(apiPostIdempotent).mockReset();
   vi.mocked(apiPutIdempotent).mockReset();
+  vi.mocked(apiDelete).mockReset();
   vi.mocked(apiDeleteIdempotent).mockReset();
   vi.mocked(endSession).mockResolvedValue(undefined);
   setCsrfToken(null);
@@ -175,7 +279,9 @@ describe('History → Entry correction flow', () => {
     renderAuthenticated('/history', user);
 
     await screen.findByRole('heading', { level: 1, name: 'History' });
-    const correctLink = await screen.findByRole('link', { name: 'Correct' });
+    const correctLink = await screen.findByRole('link', {
+      name: `Correct transaction ${PURCHASE_ID.slice(0, 8)}`,
+    });
     expect(correctLink).toHaveAttribute('href', `#/entry?correct=${PURCHASE_ID}`);
 
     fireEvent.click(correctLink);
@@ -239,7 +345,9 @@ describe('History → Entry linked refund flow', () => {
     renderAuthenticated('/history', user);
 
     await screen.findByRole('heading', { level: 1, name: 'History' });
-    const refundLink = await screen.findByRole('link', { name: 'Refund' });
+    const refundLink = await screen.findByRole('link', {
+      name: `Refund transaction ${PURCHASE_ID.slice(0, 8)}`,
+    });
     expect(refundLink).toHaveAttribute(
       'href',
       `#/entry?type=refund&original=${PURCHASE_ID}`,
@@ -372,5 +480,164 @@ describe('Settings theme flow', () => {
     expect(await screen.findByText('Settings saved')).toBeInTheDocument();
     await waitFor(() => expect(fetchSession).toHaveBeenCalledTimes(2));
     expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+});
+
+describe('Dashboard flow', () => {
+  it('loads the dashboard and renders per-account valuations with rate labels and rates used', async () => {
+    const user = makeUser();
+    installFlowApi({ user });
+    renderAuthenticated('/dashboard', user);
+
+    await screen.findByRole('heading', { level: 1, name: 'Dashboard' });
+    await waitFor(() =>
+      expect(apiGet).toHaveBeenCalledWith(
+        '/dashboard',
+        expect.objectContaining({ query: { month: expect.stringMatching(/^\d{4}-\d{2}-01$/) } }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByText('Loading dashboard…')).not.toBeInTheDocument());
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+
+    const accountsRegion = screen.getByRole('region', { name: 'Accounts' });
+    const bank = within(accountsRegion).getByRole('article', { name: 'Bank USD' });
+    expect(within(bank).getByText('USD 100.00')).toBeInTheDocument();
+    expect(within(bank).getByText('LKR 30,000.00')).toBeInTheDocument();
+    expect(bank).toHaveTextContent('Rate 300 · rate date 27/12/2026 · source MANUAL');
+
+    const ratesRegion = screen.getByRole('region', { name: 'Rates used' });
+    expect(ratesRegion).toHaveTextContent('Rates used (1)');
+    expect(ratesRegion).toHaveTextContent('USD → LKR · rate 300 · 27/12/2026 · MANUAL');
+    expect(screen.queryByText(/Could not load dashboard/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Reports flow', () => {
+  it('loads the income vs expense report and switches to the category breakdown', async () => {
+    const user = makeUser();
+    installFlowApi({ user });
+    renderAuthenticated('/reports?from=2026-11-01&to=2026-11-30&interval=month', user);
+
+    await screen.findByRole('heading', { level: 1, name: 'Reports' });
+    await waitFor(() =>
+      expect(apiGet).toHaveBeenCalledWith(
+        '/reports/income-expense',
+        expect.objectContaining({
+          query: { from: '2026-11-01', to: '2026-11-30', interval: 'month' },
+        }),
+      ),
+    );
+    const panel = screen.getByRole('tabpanel', { name: 'Income vs expense' });
+    const period = await within(panel).findByRole('article', {
+      name: '01/11/2026 – 30/11/2026',
+    });
+    expect(within(period).getByText('LKR 50,000.00')).toBeInTheDocument();
+    expect(within(period).getByText('LKR 12,000.50')).toBeInTheDocument();
+    expect(panel).toHaveTextContent('USD → LKR · rate 300 · 27/12/2026 · MANUAL');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Category breakdown' }));
+    await waitFor(() =>
+      expect(apiGet).toHaveBeenCalledWith(
+        '/reports/categories',
+        expect.objectContaining({
+          query: { from: '2026-11-01', to: '2026-11-30', interval: 'month' },
+        }),
+      ),
+    );
+    const categoryPanel = screen.getByRole('tabpanel', { name: 'Category breakdown' });
+    const food = await within(categoryPanel).findByRole('article', { name: 'Food' });
+    expect(within(food).getByText('LKR 12,000.50')).toBeInTheDocument();
+  });
+});
+
+describe('Public privacy page flow', () => {
+  it('renders the notice without a session, validates the form and submits the privacy request', async () => {
+    vi.mocked(fetchSession).mockRejectedValue(
+      new ApiError({ status: 401, code: 'UNAUTHENTICATED', message: 'Authentication is required.' }),
+    );
+    installFlowApi();
+    renderAppAt('/privacy');
+    await screen.findByRole('heading', { level: 1, name: 'Privacy Notice' });
+    expect(await screen.findByText(/Current notice version:/)).toHaveTextContent('2026-01');
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '#/signin');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send privacy request' }));
+    expect(screen.getAllByText('This field is required.')).toHaveLength(2);
+    expect(apiPost).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Contact details'), {
+      target: { value: 'not-an-account@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('Message'), {
+      target: { value: 'Please tell me what data you hold.' },
+    });
+    vi.mocked(apiPost).mockResolvedValue({ accepted: true } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Send privacy request' }));
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith(
+        '/privacy-requests',
+        {
+          contact: 'not-an-account@example.com',
+          message: 'Please tell me what data you hold.',
+        },
+        { skipSessionEvents: true },
+      ),
+    );
+    expect(await screen.findByText('Privacy request accepted')).toBeInTheDocument();
+    expect(
+      screen.getByText('Your privacy request has been accepted. We aim to respond within one month.'),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('Security settings password-change flow', () => {
+  it('changes the password, rotates the CSRF token, shows new recovery codes once and confirms', async () => {
+    const user = makeUser();
+    installFlowApi({ user });
+    const codes = [
+      'ABCDEFGHIJKLMNOPQRSTUVWXY2',
+      'BCDEFGHIJKLMNOPQRSTUVWXY23',
+      'CDEFGHIJKLMNOPQRSTUVWXY234',
+      'DEFGHIJKLMNOPQRSTUVWXY2345',
+      'EFGHIJKLMNOPQRSTUVWXY23456',
+      'FGHIJKLMNOPQRSTUVWXY234567',
+      'GHIJKLMNOPQRSTUVWXY2345672',
+      'HIJKLMNOPQRSTUVWXY23456723',
+      'IJKLMNOPQRSTUVWXY234567234',
+      'JKLMNOPQRSTUVWXY2345672345',
+    ];
+    renderAuthenticated('/settings/security', user);
+    await screen.findByRole('heading', { level: 1, name: 'Security' });
+    await waitFor(() => expect(screen.queryByText('Loading sessions…')).not.toBeInTheDocument());
+    expect(apiGet).toHaveBeenCalledWith('/sessions');
+    expect(apiGet).toHaveBeenCalledWith('/trusted-devices');
+
+    fireEvent.change(screen.getByLabelText('Current password'), {
+      target: { value: 'old password' },
+    });
+    fireEvent.change(screen.getByLabelText('New password'), {
+      target: { value: 'correct horse battery staple' },
+    });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), {
+      target: { value: 'correct horse battery staple' },
+    });
+    vi.mocked(apiPost).mockResolvedValue({
+      csrfToken: 'csrf-flow-rotated',
+      recoveryCodes: codes,
+    } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/security/password', {
+        currentPassword: 'old password',
+        newPassword: 'correct horse battery staple',
+      }),
+    );
+    const list = await screen.findByRole('list', { name: 'Recovery codes' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(10);
+    fireEvent.click(screen.getByRole('checkbox', { name: /stored these recovery codes/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(await screen.findByText('Password changed')).toBeInTheDocument();
+    await waitFor(() => expect(fetchSession).toHaveBeenCalledTimes(2));
   });
 });

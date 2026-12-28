@@ -293,15 +293,6 @@ export class AuthService {
       return result.rows[0] ?? null;
     });
 
-    const nowMs = this.runtime.now();
-    if (
-      user !== null &&
-      user.deletion_effective_at !== null &&
-      user.deletion_effective_at.getTime() <= nowMs
-    ) {
-      throw SeerError.fromCode('PROFILE_SUSPENDED');
-    }
-
     const candidateValid = validateCandidateFormat(parsed.password);
     let passwordOk = false;
     if (user === null || !candidateValid) {
@@ -325,7 +316,19 @@ export class AuthService {
       throw SeerError.fromCode('INVALID_CREDENTIALS');
     }
 
+    // Credentials are valid. The contract only reveals a suspended profile after a valid
+    // credential, so reset the failure bucket on this path too. There is no registered audit
+    // action for a suspended sign-in (architecture 7.6 covers only auth.signin.success/failure/
+    // delayed), so none is written here.
     await this.runtime.recordSignInSuccess(parsed.username, meta.address);
+
+    const nowMs = this.runtime.now();
+    if (
+      user.deletion_effective_at !== null &&
+      user.deletion_effective_at.getTime() <= nowMs
+    ) {
+      throw SeerError.fromCode('PROFILE_SUSPENDED');
+    }
 
     const sessionToken = newSessionToken();
     const csrfToken = deriveCsrfToken(config.sessionServerKey, sessionToken);

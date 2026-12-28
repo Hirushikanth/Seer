@@ -309,8 +309,63 @@ describe('AuthService', () => {
       expect(runtime.recordSignInFailureCalls).toHaveLength(1);
     });
 
-    it('returns 423 PROFILE_SUSPENDED after deletion grace without verifying the password', async () => {
+    it('verifies the password before returning 423 for a suspended profile', async () => {
       const runtime = new FakeIdentityRuntime();
+      const now = runtime.now();
+      runtime.handler = (text) =>
+        text.includes('FROM users')
+          ? {
+              rows: [
+                userRow({
+                  deletion_requested_at: new Date(now - 31 * 86400_000),
+                  deletion_effective_at: new Date(now - 86400_000),
+                }),
+              ],
+            }
+          : undefined;
+      const service = new AuthService(runtime);
+
+      const unknownMeta = requestMeta();
+      const unknownError = await expectSeerError(
+        service.signin(
+          { username: 'Missing_1', password: 'wrong password candidate' },
+          unknownMeta,
+        ),
+      );
+      const wrongMeta = requestMeta();
+      const wrongError = await expectSeerError(
+        service.signin(
+          { username: 'Alice_1', password: 'wrong password candidate' },
+          wrongMeta,
+        ),
+      );
+
+      expect(wrongError.status).toBe(401);
+      expect(wrongError.code).toBe('INVALID_CREDENTIALS');
+      expect(wrongError.status).toBe(unknownError.status);
+      expect(wrongError.code).toBe(unknownError.code);
+      expect(wrongError.message).toBe(unknownError.message);
+      expect(wrongError.fields).toEqual(unknownError.fields);
+      expect(runtime.verifyCalls).toHaveLength(2);
+      expect(runtime.verifyCalls[1]).toEqual({
+        hash: 'stored-password-hash',
+        password: 'wrong password candidate',
+      });
+      expect(runtime.recordSignInFailureCalls).toHaveLength(2);
+      expect(runtime.recordSignInSuccessCalls).toHaveLength(0);
+      expect(runtime.auditBestEffortEvents[1]).toMatchObject({
+        action: 'auth.signin.failure',
+        actorId: USER_ID,
+        targetId: USER_ID,
+        outcome: 'FAILURE',
+        metadata: { reason_code: 'INVALID_CREDENTIALS' },
+      });
+      expect(runtime.txCount).toBe(2);
+    });
+
+    it('returns 423 PROFILE_SUSPENDED only for a valid password, with no session, recovery codes or audit row', async () => {
+      const runtime = new FakeIdentityRuntime();
+      runtime.verifyResult = true;
       const now = runtime.now();
       runtime.handler = (text) =>
         text.includes('FROM users')
@@ -330,8 +385,44 @@ describe('AuthService', () => {
       );
       expect(error.status).toBe(423);
       expect(error.code).toBe('PROFILE_SUSPENDED');
-      expect(runtime.verifyCalls).toHaveLength(0);
+      expect(runtime.verifyCalls).toEqual([
+        { hash: 'stored-password-hash', password: STRONG },
+      ]);
+      expect(runtime.recordSignInSuccessCalls).toHaveLength(1);
       expect(runtime.recordSignInFailureCalls).toHaveLength(0);
+      expect(runtime.queries.some((q) => q.text.includes('INSERT INTO sessions'))).toBe(false);
+      expect(runtime.queries.some((q) => q.text.includes('INSERT INTO recovery_codes'))).toBe(
+        false,
+      );
+      expect(runtime.queries.some((q) => q.text.includes('UPDATE users'))).toBe(false);
+      expect(runtime.auditWithinTxEvents).toHaveLength(0);
+      expect(runtime.auditBestEffortEvents).toHaveLength(0);
+      expect(runtime.txCount).toBe(1);
+    });
+
+    it('does not cancel deletion during grace when the password is wrong', async () => {
+      const runtime = new FakeIdentityRuntime();
+      const now = runtime.now();
+      const user = userRow({
+        deletion_requested_at: new Date(now - 86400_000),
+        deletion_effective_at: new Date(now + 29 * 86400_000),
+      });
+      runtime.handler = (text) =>
+        text.includes('FROM users') ? { rows: [user] } : undefined;
+      const service = new AuthService(runtime);
+
+      const error = await expectSeerError(
+        service.signin(
+          { username: 'Alice_1', password: 'wrong password candidate' },
+          requestMeta(),
+        ),
+      );
+      expect(error.status).toBe(401);
+      expect(error.code).toBe('INVALID_CREDENTIALS');
+      expect(runtime.verifyCalls).toHaveLength(1);
+      expect(runtime.queries.some((q) => q.text.includes('UPDATE users'))).toBe(false);
+      expect(runtime.recordSignInFailureCalls).toHaveLength(1);
+      expect(runtime.auditWithinTxEvents).toHaveLength(0);
     });
 
     it('creates a new session and audits auth.signin.success on success', async () => {

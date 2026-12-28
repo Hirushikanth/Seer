@@ -18,7 +18,7 @@ import {
   X_CONTENT_TYPE_OPTIONS,
 } from '../../src/common/index.js';
 import { AUDIT_METADATA_KEYS } from '../../src/audit/index.js';
-import { rateLimitAddressHash } from '../../src/ratelimit/index.js';
+import { rateLimitAddressHash, rateLimitUsernameHash } from '../../src/ratelimit/index.js';
 import { uniqueSuffix, withOwnerClient } from './helpers.js';
 import {
   STRONG_PASSWORD,
@@ -609,6 +609,74 @@ describe('identity auth API (PostgreSQL 16, booted Nest app)', () => {
     expect(bucketAfter?.next_allowed_at?.getTime()).toBe(bucketBefore?.next_allowed_at?.getTime());
   });
 
+  it('limits sign-in to 30 per address per minute with 429 Retry-After and blocked attempts do not increment counters', async () => {
+    // Fixed windows are anchored to the UTC minute; start clear of a rollover so the 30 attempts
+    // below stay in one minute window.
+    const msIntoMinute = Date.now() % 60_000;
+    if (msIntoMinute > 50_000) {
+      await new Promise((resolve) => setTimeout(resolve, 60_000 - msIntoMinute + 100));
+    }
+
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      const response = await signin(
+        server,
+        config,
+        `Missing_${uniqueSuffix()}`,
+        `wrong password candidate ${attempt}`,
+      );
+      expect(response.status).toBe(401);
+      expect(response.headers['set-cookie']).toBeUndefined();
+    }
+
+    const blocked = await signin(server, config, `Missing_${uniqueSuffix()}`, 'wrong password candidate');
+    expect(blocked.status).toBe(429);
+    expect((blocked.body as { error: { code: string } }).error.code).toBe('RATE_LIMITED');
+    expect(blocked.headers['set-cookie']).toBeUndefined();
+    const retryAfter = Number(blocked.headers['retry-after']);
+    expect(Number.isInteger(retryAfter)).toBe(true);
+    expect(retryAfter).toBeGreaterThanOrEqual(1);
+    expect(retryAfter).toBeLessThanOrEqual(3600);
+
+    const blockedAgain = await signin(
+      server,
+      config,
+      `Missing_${uniqueSuffix()}`,
+      'wrong password candidate',
+    );
+    expect(blockedAgain.status).toBe(429);
+    expect((blockedAgain.body as { error: { code: string } }).error.code).toBe('RATE_LIMITED');
+    const retryAfterAgain = Number(blockedAgain.headers['retry-after']);
+    expect(Number.isInteger(retryAfterAgain)).toBe(true);
+    expect(retryAfterAgain).toBeGreaterThanOrEqual(1);
+
+    const state = await withOwnerClient(async (client) => {
+      const rows = await client.query<{ scope: string; count: number; blocked_until: Date | null }>(
+        `SELECT scope, count, blocked_until FROM auth_rate_limits
+          WHERE scope LIKE 'signin.address.%' ORDER BY scope`,
+      );
+      const buckets = await client.query<{ count: number }>(
+        'SELECT count(*)::int AS count FROM sign_in_attempt_buckets',
+      );
+      const audits = await client.query<{ count: number }>(
+        'SELECT count(*)::int AS count FROM audit_events WHERE request_id = ANY($1::uuid[])',
+        [[requestIdOf(blocked), requestIdOf(blockedAgain)]],
+      );
+      return {
+        rows: rows.rows,
+        buckets: buckets.rows[0]?.count,
+        audits: audits.rows[0]?.count,
+      };
+    });
+    const minute = state.rows.find((row) => row.scope === 'signin.address.minute');
+    const hour = state.rows.find((row) => row.scope === 'signin.address.hour');
+    expect(minute?.count).toBe(30);
+    expect(minute?.blocked_until).not.toBeNull();
+    expect(hour?.count).toBe(30);
+    expect(hour?.blocked_until).toBeNull();
+    expect(state.buckets).toBe(30);
+    expect(state.audits).toBe(0);
+  });
+
   it('returns 429 Retry-After 1 when an Argon2 permit cannot be acquired', async () => {
     const permitApp = await createIdentityTestApp(
       integrationApiConfig({
@@ -703,7 +771,7 @@ describe('identity auth API (PostgreSQL 16, booted Nest app)', () => {
     });
   });
 
-  it('returns 423 PROFILE_SUSPENDED after deletion grace ends without creating a session', async () => {
+  it('returns identical 401s for a suspended username and an unknown username with the same timing', async () => {
     const user = await signupUser(server, config);
     await withOwnerClient(async (client) => {
       await client.query(
@@ -714,23 +782,151 @@ describe('identity auth API (PostgreSQL 16, booted Nest app)', () => {
         [user.userId],
       );
     });
+
+    const wrongSuspendedTimes: number[] = [];
+    const wrongUnknownTimes: number[] = [];
+    let wrongSuspendedBody: unknown;
+    let wrongUnknownBody: unknown;
+    let lastWrongSuspendedRequestId = '';
+    for (let trial = 0; trial < 3; trial += 1) {
+      const startSuspended = process.hrtime.bigint();
+      const wrongSuspended = await signin(
+        server,
+        config,
+        user.username,
+        `wrong password ${trial}`,
+      );
+      wrongSuspendedTimes.push(Number(process.hrtime.bigint() - startSuspended) / 1e6);
+      expect(wrongSuspended.status).toBe(401);
+      expect(wrongSuspended.headers['set-cookie']).toBeUndefined();
+      wrongSuspendedBody = withoutRequestId(wrongSuspended.body);
+      lastWrongSuspendedRequestId = requestIdOf(wrongSuspended);
+
+      const startUnknown = process.hrtime.bigint();
+      const wrongUnknown = await signin(
+        server,
+        config,
+        `Missing_${uniqueSuffix()}`,
+        `wrong password ${trial}`,
+      );
+      wrongUnknownTimes.push(Number(process.hrtime.bigint() - startUnknown) / 1e6);
+      expect(wrongUnknown.status).toBe(401);
+      expect(wrongUnknown.headers['set-cookie']).toBeUndefined();
+      wrongUnknownBody = withoutRequestId(wrongUnknown.body);
+    }
+    expect(wrongSuspendedBody).toEqual({
+      error: { code: 'INVALID_CREDENTIALS', message: 'The credentials are not valid.' },
+    });
+    expect(wrongUnknownBody).toEqual(wrongSuspendedBody);
+
+    const suspendedShort = await signin(server, config, user.username, 'short');
+    const unknownShort = await signin(server, config, `Missing_${uniqueSuffix()}`, 'short');
+    expect(suspendedShort.status).toBe(401);
+    expect(unknownShort.status).toBe(401);
+    expect(withoutRequestId(suspendedShort.body)).toEqual(withoutRequestId(unknownShort.body));
+
+    const median = (values: number[]): number =>
+      [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
+    const suspendedMedian = median(wrongSuspendedTimes);
+    const unknownMedian = median(wrongUnknownTimes);
+    expect(Math.abs(suspendedMedian - unknownMedian)).toBeLessThan(100);
+
+    const wrongAudit = await auditRowsFor(lastWrongSuspendedRequestId);
+    expect(wrongAudit).toHaveLength(1);
+    expect(wrongAudit[0]).toMatchObject({
+      action: 'auth.signin.failure',
+      actor_id: user.userId,
+      target_type: 'user',
+      target_id: user.userId,
+      outcome: 'FAILURE',
+      metadata: { reason_code: 'INVALID_CREDENTIALS' },
+    });
+  });
+
+  it('returns 423 PROFILE_SUSPENDED after deletion grace only for a valid password, without a session, cookie, recovery codes or audit row', async () => {
+    const user = await signupUser(server, config);
+    await withOwnerClient(async (client) => {
+      await client.query(
+        `UPDATE users
+            SET deletion_requested_at = t.req, deletion_effective_at = t.req + interval '30 days'
+           FROM (SELECT now() - interval '31 days' AS req) t
+          WHERE id = $1`,
+        [user.userId],
+      );
+    });
+    const before = await withOwnerClient(async (client) => {
+      const sessions = await client.query<{ count: number }>(
+        'SELECT count(*)::int AS count FROM sessions WHERE user_id = $1',
+        [user.userId],
+      );
+      const codes = await client.query<{ code_hash: Buffer }>(
+        'SELECT code_hash FROM recovery_codes WHERE user_id = $1 ORDER BY id',
+        [user.userId],
+      );
+      return {
+        sessions: sessions.rows[0]?.count,
+        codeHashes: codes.rows.map((row) => row.code_hash.toString('hex')),
+      };
+    });
+    expect(before.sessions).toBe(1);
+    expect(before.codeHashes).toHaveLength(10);
+
+    const usernameHash = rateLimitUsernameHash(config.rateLimitHmacKey, user.username);
+    const wrong = await signin(server, config, user.username, 'wrong password candidate');
+    expect(wrong.status).toBe(401);
+    expect((wrong.body as { error: { code: string } }).error.code).toBe('INVALID_CREDENTIALS');
+    expect(wrong.headers['set-cookie']).toBeUndefined();
+    const bucketAfterWrong = await withOwnerClient(async (client) => {
+      const result = await client.query<{ failed_logins: number }>(
+        'SELECT failed_logins FROM sign_in_attempt_buckets WHERE username_hash = $1',
+        [usernameHash],
+      );
+      return result.rows[0]?.failed_logins;
+    });
+    expect(bucketAfterWrong).toBe(1);
+
     const response = await signin(server, config, user.username, user.password);
     expect(response.status).toBe(423);
     expect((response.body as { error: { code: string } }).error.code).toBe(
       'PROFILE_SUSPENDED',
     );
+    expect(response.headers['set-cookie']).toBeUndefined();
     expect(findSetCookie(response, '__Host-seer_session')).toBeUndefined();
-    const sessions = await withOwnerClient(async (client) => {
-      const result = await client.query<{ count: number }>(
+    expect(await auditRowsFor(requestIdOf(response))).toHaveLength(0);
+
+    const after = await withOwnerClient(async (client) => {
+      const sessions = await client.query<{ count: number }>(
         'SELECT count(*)::int AS count FROM sessions WHERE user_id = $1',
         [user.userId],
       );
-      return result.rows[0]?.count;
+      const codes = await client.query<{ code_hash: Buffer }>(
+        'SELECT code_hash FROM recovery_codes WHERE user_id = $1 ORDER BY id',
+        [user.userId],
+      );
+      const userRow = await client.query<{
+        deletion_requested_at: Date | null;
+        deletion_effective_at: Date | null;
+      }>('SELECT deletion_requested_at, deletion_effective_at FROM users WHERE id = $1', [
+        user.userId,
+      ]);
+      const buckets = await client.query<{ count: number }>(
+        'SELECT count(*)::int AS count FROM sign_in_attempt_buckets WHERE username_hash = $1',
+        [usernameHash],
+      );
+      return {
+        sessions: sessions.rows[0]?.count,
+        codeHashes: codes.rows.map((row) => row.code_hash.toString('hex')),
+        deletionRequestedAt: userRow.rows[0]?.deletion_requested_at,
+        deletionEffectiveAt: userRow.rows[0]?.deletion_effective_at,
+        bucketRows: buckets.rows[0]?.count,
+      };
     });
-    expect(sessions).toBe(1);
-
-    const wrong = await signin(server, config, user.username, 'wrong password candidate');
-    expect(wrong.status).toBe(423);
+    expect(after.sessions).toBe(before.sessions);
+    expect(after.codeHashes).toEqual(before.codeHashes);
+    expect(after.deletionRequestedAt).toBeInstanceOf(Date);
+    expect(after.deletionEffectiveAt).toBeInstanceOf(Date);
+    // The valid-credential suspended attempt reset its own failure bucket (recordSuccess).
+    expect(after.bucketRows).toBe(0);
   });
 
   it('cancels a pending device reset on a successful signin', async () => {

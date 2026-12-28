@@ -6,7 +6,7 @@ Documentation for **Seer** (planning baseline V0.2), organized by category and s
 
 1. **Planning baseline** — start with [01 PRD](planning/01-PRD.md), then domain model and architecture ([02](planning/02-Domain-Model.md), [03](planning/03-System-Architecture.md)), database design ([04](planning/04-Database-Design.md)), decisions ([05](planning/05-ADRs.md)), implementation plan ([06](planning/06-Implementation-Plan.md)), API contract ([07](planning/07-API-Contract.md)) and security/testing strategy ([08](planning/08-Security-and-Testing-Strategy.md)).
 2. **Security, privacy & compliance** — draft baseline for owner and legal review ([09](compliance/09-Threat-Model.md)–[13](compliance/13-Processor-Agreements-and-Transfer-Assessment.md)).
-3. **Decisions & records** — hosting decision and current M0–M5 records ([14](records/14-Hosting-Decision.md)–[21](records/21-M5-Status-and-Evidence.md)).
+3. **Decisions & records** — hosting decision and current M0–M6 records ([14](records/14-Hosting-Decision.md)–[22](records/22-M6-Status-and-Evidence.md)).
 4. **Operations runbooks** — first-response procedures and alert specifications ([runbooks/README.md](runbooks/README.md)).
 
 ## Planning baseline (`planning/`)
@@ -50,6 +50,7 @@ Decisions, implementation and status records (documents 14–16).
 | 19 | [records/19-M3-Status-and-Evidence.md](records/19-M3-Status-and-Evidence.md) | M3 status board | Per-item M3 status incl. owner-scoped auth screens, 30 verification rulings, the CSP report-uri amendment, restart reconciliation and the post-M2 re-estimation ruling |
 | 20 | [records/20-M4-Status-and-Evidence.md](records/20-M4-Status-and-Evidence.md) | M4 status board (local evidence; CI run pending push gate) | Per-item M4 status, the owner-approved schema amendment + BYPASSRLS ruling, provider/fetch-job design, 15 verification rulings and the M5 deferral split |
 | 21 | [records/21-M5-Status-and-Evidence.md](records/21-M5-Status-and-Evidence.md) | M5 status board (local evidence; CI run pending push gate) | Per-item M5 status incl. the owner-approved contract amendment, the D1/D2 defects caught by independent verification and fixed with regression guards, 12 rulings and the M7 deferral split |
+| 22 | [records/22-M6-Status-and-Evidence.md](records/22-M6-Status-and-Evidence.md) | M6 status board (local evidence; CI run pending push gate) | Per-item M6 status incl. the three owner gates (JournalStore, runbooks, logical drill), the erasure pipeline evidence + restore-drill output, the D1/D2 defects fixed with regression tests, 12 rulings and the hosting-time deferral split |
 
 ## Operations runbooks (`runbooks/`)
 

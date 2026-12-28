@@ -58,7 +58,11 @@ Diff scope vs `origin/main`: `apps/api/**` (44 files), `apps/web/**` (113), root
 - `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities.
 - Pool/timeout proof: `SHOW` values 5s/1s/10s on raw connections and after `DISCARD ALL`; 50 ms configured statement timeout kills `pg_sleep` with SQLSTATE 57014 and the connection remains usable.
 
-**CI has not run on these commits** — the push gate is pending. This push carries the unpushed M2 CI-evidence commit, all M3 commits, and this record.
+**CI evidence (automated, `origin/main`) — first run FAILED on a test fixture; fix pending re-run.** Push `2596b88..798af12` (26 commits, one push event) triggered exactly one CI run — `52349594634` (<https://github.com/Hirushikanth/Seer/actions/runs/52349594634>, push, `main`, headSha `798af12…`, 74s, conclusion **failure**). Five of six jobs green from their logs: `static` (API 39 suites/311 tests; **web 24 files/326 tests — the first full web suite in CI**; worker 2; db 2), `schema-suite` 187/187, `concurrency-suite` 16/16, `migrations` (verify + parity + roles + P3005), `api-integration` (18 suites/161 tests incl. the new settings and database-pools suites on the pinned postgres:16). **`scans` failed**: gitleaks v8.30.1 history scan found **4 leaks** (identical tool/config passed at the previous tip, so the cause was in the 26 new commits); the working-tree scan and Semgrep did not run.
+
+**Investigation and fix (local, verified):** all four findings were rule `generic-api-key` on the SAME fake test fixture — the literal `test-idempotency-key-0001` returned by mocked idempotent API helpers in `apps/web/src/screens/categories/categories.test.tsx` (2) and `apps/web/src/screens/tags/tags.test.tsx` (2), introduced in commit `6ab5509`. Classification: TEST FIXTURE (never a real credential; no match in `.env` or history). Fix in `49317dc`: (1) current fixtures rewritten to `test-idempotency-key` (no assertions changed); (2) a narrow `.gitleaks.toml` allowlist entry for the historical literal only — `condition = "AND"`, exact `^test-idempotency-key-0001$` on the secret, scoped to the two spec paths, with justification comment — because the literal persists in already-pushed history and history rewrite is owner-gated. Verified locally with the same pinned gitleaks binary: `detect` clean (65 commits) and `dir` clean on a tracked checkout; full local suites green (39/311, 24/326, 18/161, audit 0). No real credential was found; the only local-only `dir` findings are the untracked gitignored `.env` developer keys CI never sees, deliberately untouched.
+
+Sign-off therefore requires the fix commit `49317dc` pushed and a green re-run recorded here.
 
 ## 4. Recorded decisions (30 rulings from independent verification; all CONSISTENT unless noted)
 
@@ -95,5 +99,5 @@ Diff scope vs `origin/main`: `apps/api/**` (44 files), `apps/web/**` (113), root
 
 ## 7. Open items before M3 can be signed off
 
-1. Push `main` to `origin` (owner gate; carries the M2 docs commit `bcbcea2`, 24 M3 commits and this record) and verify the CI run green on all six jobs from the run logs — the first CI run of the full web suite (326 tests) and the settings/pools integration coverage.
+1. ~~Push `main` to `origin` and verify CI green~~ — pushed `2596b88..798af12` on 28 December 2026 (owner-approved); CI run `52349594634` **failed** the `scans` job on 4 gitleaks findings (all one fake test fixture — § CI evidence). Fix committed as `49317dc`; **pending: push the fix and a green CI re-run**, after which this register records the green run and closes sign-off.
 2. No other blockers; §5 deferrals do not gate M3 sign-off.

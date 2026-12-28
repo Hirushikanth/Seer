@@ -22,6 +22,7 @@ import {
   requireIdempotencyContext,
   type IdempotencyRequestContext,
 } from '../../idempotency/index.js';
+import { UsageLimitGuard } from '../../usagelimits/usage-limit.guard.js';
 import type { TagActor, TagDto, TagListDto } from './tag.types.js';
 import { TagsService } from './tags.service.js';
 
@@ -44,7 +45,7 @@ export class TagsController {
   constructor(private readonly tags: TagsService) {}
 
   @Get()
-  @UseGuards(SessionGuard)
+  @UseGuards(SessionGuard, UsageLimitGuard)
   list(
     @Query() query: unknown,
     @Req() req: LedgerHttpRequest,
@@ -55,6 +56,7 @@ export class TagsController {
 
   @Post()
   @HttpCode(201)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.TAGS_CREATE)
   create(
     @Body() body: unknown,
@@ -65,6 +67,7 @@ export class TagsController {
   }
 
   @Patch(':id')
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.TAGS_UPDATE)
   update(
     @Param('id') id: string,
@@ -82,6 +85,7 @@ export class TagsController {
 
   @Delete(':id')
   @HttpCode(204)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.TAGS_DELETE)
   async remove(
     @Param('id') id: string,
@@ -93,6 +97,7 @@ export class TagsController {
 
   @Post(':id/archive')
   @HttpCode(200)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.TAGS_ARCHIVE)
   archive(
     @Param('id') id: string,
@@ -104,6 +109,7 @@ export class TagsController {
 
   @Post(':id/unarchive')
   @HttpCode(200)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.TAGS_UNARCHIVE)
   unarchive(
     @Param('id') id: string,

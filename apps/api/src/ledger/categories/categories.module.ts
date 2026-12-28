@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
 import { IdempotencyModule } from '../../idempotency/index.js';
+import { UsageLimitsModule } from '../../usagelimits/usage-limits.module.js';
 import { CategoriesController } from './categories.controller.js';
 import { CategoriesService } from './categories.service.js';
 
 @Module({
-  imports: [IdempotencyModule],
+  imports: [IdempotencyModule, UsageLimitsModule],
   controllers: [CategoriesController],
   providers: [CategoriesService],
   exports: [CategoriesService],

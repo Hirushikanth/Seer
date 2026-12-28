@@ -23,6 +23,7 @@ import {
   requireIdempotencyContext,
   type IdempotencyRequestContext,
 } from '../../idempotency/index.js';
+import { UsageLimitGuard } from '../../usagelimits/usage-limit.guard.js';
 import type { AccountActor, AccountDto, AccountListDto } from './account.types.js';
 import { AccountsService } from './accounts.service.js';
 
@@ -53,7 +54,7 @@ export class AccountsController {
   constructor(private readonly accounts: AccountsService) {}
 
   @Get()
-  @UseGuards(SessionGuard)
+  @UseGuards(SessionGuard, UsageLimitGuard)
   list(
     @Query() query: unknown,
     @Req() req: LedgerHttpRequest,
@@ -64,6 +65,7 @@ export class AccountsController {
 
   @Post()
   @HttpCode(201)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.ACCOUNTS_CREATE)
   create(
     @Body() body: unknown,
@@ -78,7 +80,7 @@ export class AccountsController {
   }
 
   @Get(':id')
-  @UseGuards(SessionGuard)
+  @UseGuards(SessionGuard, UsageLimitGuard)
   get(
     @Param('id') id: string,
     @Req() req: LedgerHttpRequest,
@@ -88,6 +90,7 @@ export class AccountsController {
   }
 
   @Patch(':id')
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.ACCOUNTS_UPDATE)
   update(
     @Param('id') id: string,
@@ -105,6 +108,7 @@ export class AccountsController {
 
   @Delete(':id')
   @HttpCode(204)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.ACCOUNTS_DELETE)
   async remove(
     @Param('id') id: string,
@@ -116,6 +120,7 @@ export class AccountsController {
 
   @Post(':id/archive')
   @HttpCode(200)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.ACCOUNTS_ARCHIVE)
   archive(
     @Param('id') id: string,
@@ -127,6 +132,7 @@ export class AccountsController {
 
   @Post(':id/unarchive')
   @HttpCode(200)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.ACCOUNTS_UNARCHIVE)
   unarchive(
     @Param('id') id: string,
@@ -138,6 +144,7 @@ export class AccountsController {
 
   @Put(':id/opening-balance')
   @HttpCode(200)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.ACCOUNTS_OPENING_BALANCE_UPDATE)
   updateOpeningBalance(
     @Param('id') id: string,

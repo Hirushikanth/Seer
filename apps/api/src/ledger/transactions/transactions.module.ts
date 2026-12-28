@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../../auth/auth.module.js';
 import { IdempotencyModule } from '../../idempotency/index.js';
+import { UsageLimitsModule } from '../../usagelimits/usage-limits.module.js';
 import { EntryValidator } from './entry-validation.js';
 import { LedgerDatabase } from './ledger-database.js';
 import { PostingEngine } from './posting-engine.js';
@@ -12,7 +13,7 @@ import { TransactionsService } from './transactions.service.js';
 // derive the keyed request address hash for audit rows. Phase 3 drafts can import this module
 // and reuse EntryValidator + PostingEngine + loadTransactionDto from its exports.
 @Module({
-  imports: [IdempotencyModule, AuthModule],
+  imports: [IdempotencyModule, AuthModule, UsageLimitsModule],
   controllers: [TransactionsController],
   providers: [LedgerDatabase, EntryValidator, PostingEngine, TransactionsService],
   exports: [

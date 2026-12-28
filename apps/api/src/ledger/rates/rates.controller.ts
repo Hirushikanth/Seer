@@ -22,6 +22,7 @@ import {
   requireIdempotencyContext,
   type IdempotentHttpRequest,
 } from '../../idempotency/index.js';
+import { UsageLimitGuard } from '../../usagelimits/usage-limit.guard.js';
 import { RatesService } from './rates.service.js';
 import type { Rate, RateList } from './rates.types.js';
 
@@ -42,19 +43,20 @@ export class RatesController {
   constructor(private readonly rates: RatesService) {}
 
   @Get()
-  @UseGuards(SessionGuard)
+  @UseGuards(SessionGuard, UsageLimitGuard)
   lookup(@Query() query: unknown, @Req() req: SessionHttpRequest): Promise<Rate> {
     return this.rates.lookupRate(sessionAuth(req).user.id, query);
   }
 
   @Get('manual')
-  @UseGuards(SessionGuard)
+  @UseGuards(SessionGuard, UsageLimitGuard)
   listManual(@Req() req: SessionHttpRequest): Promise<RateList> {
     return this.rates.listManual(sessionAuth(req).user.id);
   }
 
   @Post('manual')
   @HttpCode(201)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.RATES_MANUAL_CREATE)
   createManual(
     @Body() body: unknown,
@@ -67,6 +69,7 @@ export class RatesController {
 
   @Delete('manual/:id')
   @HttpCode(204)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.RATES_MANUAL_DELETE)
   deleteManual(
     @Param('id') id: string,

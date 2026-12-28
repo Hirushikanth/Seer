@@ -23,6 +23,7 @@ import {
   requireIdempotencyContext,
   type IdempotentHttpRequest,
 } from '../../idempotency/index.js';
+import { UsageLimitGuard } from '../../usagelimits/usage-limit.guard.js';
 import { BudgetsService } from './budgets.service.js';
 import type { Budget, BudgetList, BudgetUser } from './budgets.types.js';
 
@@ -52,13 +53,14 @@ export class BudgetsController {
   constructor(private readonly budgets: BudgetsService) {}
 
   @Get()
-  @UseGuards(SessionGuard)
+  @UseGuards(SessionGuard, UsageLimitGuard)
   list(@Query() query: unknown, @Req() req: SessionHttpRequest): Promise<BudgetList> {
     return this.budgets.list(budgetUser(req), query);
   }
 
   @Post()
   @HttpCode(201)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.BUDGETS_CREATE)
   create(
     @Body() body: unknown,
@@ -71,6 +73,7 @@ export class BudgetsController {
 
   @Patch(':id')
   @HttpCode(200)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.BUDGETS_UPDATE)
   update(
     @Param('id') id: string,
@@ -84,6 +87,7 @@ export class BudgetsController {
 
   @Delete(':id')
   @HttpCode(204)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.BUDGETS_DELETE)
   remove(
     @Param('id') id: string,

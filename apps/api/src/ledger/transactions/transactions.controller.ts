@@ -5,6 +5,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -20,11 +21,13 @@ import {
   type IdempotentHttpRequest,
 } from '../../idempotency/index.js';
 import { rateLimitAddressHash } from '../../ratelimit/index.js';
+import { UsageLimitGuard } from '../../usagelimits/usage-limit.guard.js';
 import { TransactionsService } from './transactions.service.js';
 import type {
   CorrectionResultDto,
   LedgerRequestMeta,
   TransactionDto,
+  TransactionListDto,
 } from './transactions.types.js';
 
 type TransactionsRequest = SessionHttpRequest & IdempotentHttpRequest;
@@ -44,8 +47,19 @@ export class TransactionsController {
     };
   }
 
+  @Get()
+  @UseGuards(SessionGuard, UsageLimitGuard)
+  list(
+    @Query() query: unknown,
+    @Req() req: SessionHttpRequest,
+  ): Promise<TransactionListDto> {
+    const auth = requireAuthContext(req);
+    return this.transactions.list(auth.user.id, auth.user.timeZone, query);
+  }
+
   @Post()
   @HttpCode(201)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.TRANSACTIONS_CREATE)
   create(
     @Body() body: unknown,
@@ -56,7 +70,7 @@ export class TransactionsController {
   }
 
   @Get(':id')
-  @UseGuards(SessionGuard)
+  @UseGuards(SessionGuard, UsageLimitGuard)
   get(@Param('id') id: string, @Req() req: SessionHttpRequest): Promise<TransactionDto> {
     const auth = requireAuthContext(req);
     return this.transactions.get(auth.user.id, id);
@@ -64,6 +78,7 @@ export class TransactionsController {
 
   @Post(':id/reverse')
   @HttpCode(201)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.TRANSACTIONS_REVERSE)
   reverse(
     @Param('id') id: string,
@@ -79,6 +94,7 @@ export class TransactionsController {
 
   @Post(':id/correct')
   @HttpCode(201)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.TRANSACTIONS_CORRECT)
   correct(
     @Param('id') id: string,

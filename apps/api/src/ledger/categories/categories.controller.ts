@@ -22,6 +22,7 @@ import {
   requireIdempotencyContext,
   type IdempotencyRequestContext,
 } from '../../idempotency/index.js';
+import { UsageLimitGuard } from '../../usagelimits/usage-limit.guard.js';
 import type { CategoryActor, CategoryDto, CategoryListDto } from './category.types.js';
 import { CategoriesService } from './categories.service.js';
 
@@ -44,7 +45,7 @@ export class CategoriesController {
   constructor(private readonly categories: CategoriesService) {}
 
   @Get()
-  @UseGuards(SessionGuard)
+  @UseGuards(SessionGuard, UsageLimitGuard)
   list(
     @Query() query: unknown,
     @Req() req: LedgerHttpRequest,
@@ -55,6 +56,7 @@ export class CategoriesController {
 
   @Post()
   @HttpCode(201)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.CATEGORIES_CREATE)
   create(
     @Body() body: unknown,
@@ -69,6 +71,7 @@ export class CategoriesController {
   }
 
   @Patch(':id')
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.CATEGORIES_UPDATE)
   update(
     @Param('id') id: string,
@@ -86,6 +89,7 @@ export class CategoriesController {
 
   @Delete(':id')
   @HttpCode(204)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.CATEGORIES_DELETE)
   async remove(
     @Param('id') id: string,
@@ -97,6 +101,7 @@ export class CategoriesController {
 
   @Post(':id/archive')
   @HttpCode(200)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.CATEGORIES_ARCHIVE)
   archive(
     @Param('id') id: string,
@@ -108,6 +113,7 @@ export class CategoriesController {
 
   @Post(':id/unarchive')
   @HttpCode(200)
+  @UseGuards(UsageLimitGuard)
   @Idempotent(IDEMPOTENCY_SCOPES.CATEGORIES_UNARCHIVE)
   unarchive(
     @Param('id') id: string,

@@ -16,6 +16,12 @@ import {
   type IdempotencyRequestContext,
 } from '../../idempotency/index.js';
 import { EntryValidator, parseCorrectionRequest, parseEntryInput } from './entry-validation.js';
+import {
+  encodeHistoryCursor,
+  escapeLikeLiteral,
+  parseHistorySearchQuery,
+  validateHistoryAmounts,
+} from './history-search.js';
 import { LedgerDatabase } from './ledger-database.js';
 import { PostingEngine } from './posting-engine.js';
 import { loadTransactionDto } from './transaction-dto.js';
@@ -23,6 +29,7 @@ import type {
   CorrectionResultDto,
   LedgerRequestMeta,
   TransactionDto,
+  TransactionListDto,
   TxnType,
   ValidatedPostingInput,
 } from './transactions.types.js';
@@ -96,6 +103,163 @@ export class TransactionsService {
     return this.db.withUserTx(userId, (client) =>
       loadTransactionDto(client, userId, transactionId),
     );
+  }
+
+  // GET /transactions — posted history search (contract section 8 "History search").
+  async list(userId: string, timeZone: string, query: unknown): Promise<TransactionListDto> {
+    const parsed = parseHistorySearchQuery(query, timeZone);
+    return this.db.withUserTx(userId, async (client) => {
+      const amounts = await validateHistoryAmounts(client, parsed);
+
+      if (parsed.accountId !== null) {
+        const owned = await client.query(
+          'SELECT 1 FROM accounts WHERE user_id = $1::uuid AND id = $2::uuid',
+          [userId, parsed.accountId],
+        );
+        if ((owned.rowCount ?? 0) === 0) throw SeerError.fromCode('NOT_FOUND');
+      }
+      if (parsed.categoryId !== null) {
+        const owned = await client.query(
+          'SELECT 1 FROM categories WHERE user_id = $1::uuid AND id = $2::uuid',
+          [userId, parsed.categoryId],
+        );
+        if ((owned.rowCount ?? 0) === 0) throw SeerError.fromCode('NOT_FOUND');
+      }
+      if (parsed.tagId !== null) {
+        const owned = await client.query(
+          'SELECT 1 FROM tags WHERE user_id = $1::uuid AND id = $2::uuid',
+          [userId, parsed.tagId],
+        );
+        if ((owned.rowCount ?? 0) === 0) throw SeerError.fromCode('NOT_FOUND');
+      }
+
+      const params: unknown[] = [userId];
+      const addParam = (value: unknown): string => {
+        params.push(value);
+        return `$${String(params.length)}`;
+      };
+      let cte = '';
+      if (parsed.categoryId !== null) {
+        const categoryParam = addParam(parsed.categoryId);
+        cte = `WITH RECURSIVE category_tree AS (
+          SELECT c.id FROM categories c
+           WHERE c.user_id = $1::uuid AND c.id = ${categoryParam}::uuid
+          UNION ALL
+          SELECT child.id FROM categories child
+            JOIN category_tree ct ON child.parent_id = ct.id
+           WHERE child.user_id = $1::uuid
+        )`;
+      }
+      let where = `t.user_id = $1::uuid AND t.status = 'POSTED'`;
+      if (parsed.from !== null) {
+        where += ` AND t.effective_date >= ${addParam(parsed.from)}::date`;
+      }
+      if (parsed.to !== null) {
+        where += ` AND t.effective_date <= ${addParam(parsed.to)}::date`;
+      }
+      if (parsed.type !== null) {
+        where += ` AND t.type = ${addParam(parsed.type)}`;
+      }
+      if (parsed.accountId !== null) {
+        const accountParam = addParam(parsed.accountId);
+        where += ` AND EXISTS (
+          SELECT 1 FROM postings p
+            JOIN ledger_accounts l ON l.id = p.ledger_account_id AND l.user_id = p.user_id
+           WHERE p.user_id = t.user_id AND p.transaction_id = t.id
+             AND l.kind = 'ACCOUNT' AND l.account_id = ${accountParam}::uuid
+        )`;
+      }
+      if (parsed.categoryId !== null) {
+        where += ` AND EXISTS (
+          SELECT 1 FROM postings p
+            JOIN ledger_accounts l ON l.id = p.ledger_account_id AND l.user_id = p.user_id
+           WHERE p.user_id = t.user_id AND p.transaction_id = t.id
+             AND l.kind = 'CATEGORY' AND l.category_id IN (SELECT id FROM category_tree)
+        )`;
+      }
+      if (parsed.tagId !== null) {
+        const tagParam = addParam(parsed.tagId);
+        where += ` AND EXISTS (
+          SELECT 1 FROM transaction_tags tt
+           WHERE tt.user_id = t.user_id AND tt.transaction_id = t.id
+             AND tt.tag_id = ${tagParam}::uuid
+        )`;
+      }
+      if (parsed.currency !== null) {
+        const currencyParam = addParam(parsed.currency);
+        let amountClause = '';
+        if (amounts.minAmount !== null) {
+          amountClause += ` AND abs(p.amount) >= ${addParam(amounts.minAmount)}::numeric`;
+        }
+        if (amounts.maxAmount !== null) {
+          amountClause += ` AND abs(p.amount) <= ${addParam(amounts.maxAmount)}::numeric`;
+        }
+        where += ` AND EXISTS (
+          SELECT 1 FROM postings p
+            JOIN ledger_accounts l ON l.id = p.ledger_account_id AND l.user_id = p.user_id
+           WHERE p.user_id = t.user_id AND p.transaction_id = t.id
+             AND l.kind = 'ACCOUNT' AND p.currency = ${currencyParam}::char(3)${amountClause}
+        )`;
+      }
+      if (parsed.q !== null) {
+        const qParam = addParam(`%${escapeLikeLiteral(parsed.q)}%`);
+        where += ` AND (
+          t.payee ILIKE ${qParam} ESCAPE '\\'
+          OR t.notes ILIKE ${qParam} ESCAPE '\\'
+          OR EXISTS (
+            SELECT 1 FROM postings p
+              JOIN ledger_accounts l ON l.id = p.ledger_account_id AND l.user_id = p.user_id
+              JOIN categories c ON c.id = l.category_id AND c.user_id = l.user_id
+             WHERE p.user_id = t.user_id AND p.transaction_id = t.id
+               AND l.kind = 'CATEGORY' AND c.name ILIKE ${qParam} ESCAPE '\\'
+          )
+          OR EXISTS (
+            SELECT 1 FROM transaction_tags tt
+              JOIN tags tg ON tg.id = tt.tag_id AND tg.user_id = tt.user_id
+             WHERE tt.user_id = t.user_id AND tt.transaction_id = t.id
+               AND tg.name ILIKE ${qParam} ESCAPE '\\'
+          )
+        )`;
+      }
+      if (parsed.cursor !== null) {
+        const cursor = parsed.cursor;
+        const dateParam = addParam(cursor.date);
+        const postedParam = addParam(cursor.postedAtMicros);
+        const idParam = addParam(cursor.id);
+        where += ` AND (t.effective_date, t.posted_at, t.id) < (${dateParam}::date, ${postedParam}::timestamptz, ${idParam}::uuid)`;
+      }
+      const limitParam = addParam(parsed.limit + 1);
+      const result = await client.query<{
+        id: string;
+        effective_date: string;
+        posted_at_cursor: string;
+      }>(
+        `${cte}
+         SELECT t.id::text AS id, t.effective_date::text AS effective_date,
+                to_char(t.posted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS posted_at_cursor
+           FROM transactions t
+          WHERE ${where}
+          ORDER BY t.effective_date DESC, t.posted_at DESC, t.id DESC
+          LIMIT ${limitParam}`,
+        params,
+      );
+      const hasMore = result.rows.length > parsed.limit;
+      const pageRows = result.rows.slice(0, parsed.limit);
+      const items: TransactionDto[] = [];
+      for (const row of pageRows) {
+        items.push(await loadTransactionDto(client, userId, row.id));
+      }
+      const last = pageRows[pageRows.length - 1];
+      const nextCursor =
+        hasMore && last !== undefined
+          ? encodeHistoryCursor({
+              date: last.effective_date,
+              postedAtMicros: last.posted_at_cursor,
+              id: last.id,
+            })
+          : null;
+      return { items, nextCursor };
+    });
   }
 
   async reverse(

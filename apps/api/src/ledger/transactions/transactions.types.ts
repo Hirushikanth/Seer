@@ -50,6 +50,11 @@ export interface CorrectionResultDto {
   replacement: TransactionDto;
 }
 
+export type TransactionListDto = {
+  items: TransactionDto[];
+  nextCursor: string | null;
+};
+
 // Structural parse output of an EntryInput body. Every property is present (possibly undefined)
 // so exactOptionalPropertyTypes never needs conditional construction.
 export interface ParsedCategoryLine {

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../../auth/auth.module.js';
 import { CLOCK, systemClock } from '../../common/clock.js';
 import { IdempotencyModule } from '../../idempotency/module.js';
+import { UsageLimitsModule } from '../../usagelimits/usage-limits.module.js';
 import { ManualRateLimitService } from './manual-rate-limit.js';
 import { RatesController } from './rates.controller.js';
 import { RatesDatabase } from './rates.database.js';
@@ -12,7 +13,7 @@ import { RatesService } from './rates.service.js';
 // provides SessionGuard, the @Idempotent enhancers and the in-transaction idempotency recorder.
 // Wired into AppModule by a later phase.
 @Module({
-  imports: [AuthModule, IdempotencyModule],
+  imports: [AuthModule, IdempotencyModule, UsageLimitsModule],
   controllers: [RatesController],
   providers: [
     RatesDatabase,

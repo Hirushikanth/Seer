@@ -1,6 +1,6 @@
 # Seer — M5 Status and Evidence Register
 
-**Date:** 29 December 2026 · **Baseline:** V0.2 · **Status:** M5 engineering complete and independently verified **READY WITH RECORDINGS** (local evidence: actual runs on this machine). The CI run on `origin/main` is pending the push gate — as with M1–M4, sign-off requires that run green on PostgreSQL 16, verified from the run logs.
+**Date:** 29 December 2026 · **Baseline:** V0.2 · **Status:** **M5 complete and signed off** — engineering evidence is local and **automated**: CI run `52366804428` on `origin/main` at `9e4f84c` passed all seven jobs in one push-triggered run, verified from the run logs. Deferrals in §6 remain visible and do not gate sign-off.
 
 M5 "Insight and rights" was executed as three parallel lanes over disjoint trees (A: dashboard/reports API + the owner-approved contract amendment ∥ B: export + privacy contact form ∥ C: the web screens + accessibility pass), merged, then independently verified. Verification returned **BLOCKED** with two user-visible defects (D1: the web sent `interval` to `/reports/categories`, which the API rejects with 422 — every suite green while the Category breakdown tab was broken in the real app; D2: `/settings/security` had no link anywhere in the UI, making the entire "rights" half of the milestone unreachable). A fix lane closed both with regression guards; all suites re-ran green. M5 is the **first milestone since M0 with zero schema changes** — the frozen schema, migrations, verify/parity expectations and CI workflow are untouched.
 
@@ -83,8 +83,9 @@ The frozen contract under-specified PRD FX-7/FX-8 (rate/date/source retained for
 | Dashboard non-atomic composition under concurrent writes | Engineering backlog | Low priority |
 | M1–M4 carried deferrals (Argon2 benchmark, trusted proxy, browser E2E, lifecycle purges, MoneyInput 4dp cap, shared ConfirmDialog/MutationErrorAlert promotion, worker range-mode per-pair error, success-path zero-audit assertion) | Prior records | Hosting / M6 / M7 |
 
-## 7. Open items before M5 can be signed off
+## 7. Sign-off
 
-1. Push `main` to `origin` (owner gate; carries the M4 record commit + 11 M5 commits + this record) and verify CI green on all seven jobs from the run logs. Expected: static (API 49/391, web 31/399, worker 4/24, db 2), schema-suite 190/190, concurrency 16/16, migrations (5 migrations, 22 policies, P3005), scans clean, api-integration 22 suites/191, worker-integration 11/11. **No CI workflow change is required** — M5 fits entirely in the existing jobs.
+1. ~~Push and verify CI green~~ — **done**: push `9db9686..9e4f84c` (13 commits) on 29 December 2026; CI run `52366804428` green on **all seven jobs**, verified from logs: static (API 49/391, web 31/399, worker 4/24, db 2), schema-suite `RESULT passed=190 failed=0`, concurrency 16/16, migrations (5 migrations, 22 policies, `SCHEMA VERIFY OK`, `SCHEMA PARITY OK`, roles, P3005 negative), scans clean (gitleaks 90 commits no leaks, Semgrep 0 findings on 425 files), api-integration 22 suites/191, worker-integration 11/11. One run per push event; conservation held; no new anomalies.
 2. The D1/D2 incident is the third instance of the "green suites hide a cross-cutting defect" class (M3 gitleaks fixture, M4 CI grep, M5 mock-level query assertions) — this time caught by independent verification's request-shape audit, before the push. Recorded lesson: independent verification should always include a cross-layer request-shape pass; the exact-key-set regression guard added in `c4c81ac` is the structural mitigation for the reports surface.
-3. No other blockers; §6 deferrals do not gate M5 sign-off.
+3. No other blockers; §6 deferrals do not gate M5. **M5 is complete; M6 (Trusted-device recovery, deletion and lifecycle) may begin.**
+4. This register's CI-evidence update is committed locally and intentionally left unpushed so it rides with the first M6 push (a docs-only push would trigger a full CI run — conserved per the owner's CI rule).

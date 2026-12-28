@@ -1,6 +1,6 @@
 # Seer — M3 Status and Evidence Register
 
-**Date:** 29 December 2026 · **Baseline:** V0.2 · **Status:** M3 engineering complete and independently verified **READY WITH RECORDINGS** (local evidence: actual runs on this machine). The CI run on `origin/main` is pending the push gate — as with M1 and M2, sign-off requires that run green on PostgreSQL 16, verified from the run logs.
+**Date:** 29 December 2026 · **Baseline:** V0.2 · **Status:** **M3 complete and signed off** — engineering evidence is local (actual runs on this machine) and **automated**: CI run `52350788914` on `origin/main` at `975ca2d` passed all six jobs, after a first run (`52349594634`) failed the `scans` job on a fake test fixture that gitleaks correctly flagged (investigated, classified, fixed and re-verified — § CI evidence). Deferrals in §5 remain visible and do not gate sign-off.
 
 M3 "Daily use" was scoped by the owner to include the auth screens (sign-up/sign-in/recovery with one-time recovery-code display) even though the plan text omits them; UI/E2E testing was satisfied with jsdom + axe-core component/a11y tests (real-browser Playwright E2E deferred to M7, owner decision); new web dependencies allowed only when justified (outcome: `axe-core` dev-only, nothing else).
 
@@ -64,6 +64,8 @@ Diff scope vs `origin/main`: `apps/api/**` (44 files), `apps/web/**` (113), root
 
 Sign-off therefore requires the fix commit `49317dc` pushed and a green re-run recorded here.
 
+**Green re-run (automated):** push `798af12..975ca2d` (2 commits: the fix + this record's failure documentation) triggered exactly one run — `52350788914` (<https://github.com/Hirushikanth/Seer/actions/runs/52350788914>, push, `main`, headSha `975ca2d…`, 1m 21s, conclusion `success`). All six jobs green from their logs: `scans` — gitleaks history `66 commits scanned … no leaks found` AND working-tree `no leaks found` AND Semgrep `Ran 4 rules on 323 files: 0 findings` (all three steps ran this time), npm audit production 0, OSV no issues; `static` — API 39 suites/311, web 24 files/326, worker 2, db 2; `schema-suite` 187/187; `concurrency-suite` 16/16; `migrations` verify/parity/roles/P3005; `api-integration` 18 suites/161 tests on the pinned postgres:16. CI conservation held throughout: one run per push event across both pushes, no re-runs or dispatches.
+
 ## 4. Recorded decisions (30 rulings from independent verification; all CONSISTENT unless noted)
 
 **Phase 1A:** (1) Settings PATCH writes no audit row (no catalogue pair exists; composite FK forbids inventing). (2) `defaultAccountId` foreign/missing → 404 inside the `app_user` transaction (atomic rollback of the same request's other changes). (3) Tag cap 20 (`TOO_MANY_ITEMS`); proven to bound stored responses ≤16 KB — contract-doc sync item; residual: split-category lines remain unbounded (non-blocking follow-up, carries M2 decision 7). (4) `{}` → 422 but `{"preferences":{}}` → 200 (minProperties satisfied; merge no-op). (5) PATCH /settings consumes no usage counter (not a financial write). (6) Refcounted process-wide pool sharing: AuthModule's read-only `DatabaseConnection` and the new global `DatabaseModule` resolve to the same per-role pools (10/4/2).
@@ -97,7 +99,8 @@ Sign-off therefore requires the fix commit `49317dc` pushed and a green re-run r
 - The verifier found zero skipped/todo tests repo-wide, zero storage/console usage in web src, and the built bundle clean of inline scripts/styles/eval/third-party assets.
 - Effort note: M3 estimated 10–13 dev-days; executed 28–29 December 2026 across two orchestrated sessions (including the restart recovery), with no verification-phase blockers.
 
-## 7. Open items before M3 can be signed off
+## 7. Sign-off
 
-1. ~~Push `main` to `origin` and verify CI green~~ — pushed `2596b88..798af12` on 28 December 2026 (owner-approved); CI run `52349594634` **failed** the `scans` job on 4 gitleaks findings (all one fake test fixture — § CI evidence). Fix committed as `49317dc`; **pending: push the fix and a green CI re-run**, after which this register records the green run and closes sign-off.
-2. No other blockers; §5 deferrals do not gate M3 sign-off.
+1. ~~Push `main` to `origin` and verify CI green~~ — **done**: push `2596b88..798af12` (26 commits) on 28 December 2026; CI run `52349594634` failed `scans` on 4 gitleaks findings (one fake test fixture — § CI evidence). Fix `49317dc` pushed with the failure documentation `975ca2d`; CI run `52350788914` green on all six jobs, verified from logs.
+2. No other blockers; §5 deferrals do not gate M3. **M3 is complete; M4 (Money features) may begin.**
+3. This register's CI-evidence update is committed locally and intentionally left unpushed so it rides with the first M4 push (a docs-only push would trigger a full CI run — conserved per the owner's CI rule).

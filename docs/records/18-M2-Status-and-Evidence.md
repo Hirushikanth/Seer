@@ -1,6 +1,6 @@
 # Seer — M2 Status and Evidence Register
 
-**Date:** 29 December 2026 · **Baseline:** V0.2 · **Status:** M2 engineering complete and independently verified **READY WITH RECORDINGS** (local evidence: actual runs on this machine). The CI run on `origin/main` is pending the push gate — as with M1, sign-off requires that run green on PostgreSQL 16, verified from the run logs.
+**Date:** 29 December 2026 · **Baseline:** V0.2 · **Status:** **M2 complete and signed off** — engineering evidence is local (actual runs on this machine) and **automated**: CI run `52336047083` on `origin/main` at `2596b88` passed all six jobs, including the combined 16-suite `api-integration` run, with every fact verified from the run logs. Deferrals in §5 remain visible and do not gate sign-off.
 
 M2 "Ledger core" was built by: a kernel lane (money/dates/JCS/idempotency/audit, serial on `main`) → three parallel build lanes in worktrees (transactions+posting engine ∥ accounts/categories/tags ∥ budgets/rates, disjoint file ownership) → a merge with the first combined run → an integration & hardening phase (wiring, drafts, history search, usage limits, cross-user RLS suite, application-level races) → independent verification (fresh skeptic, read-only). Every commit is SSH-signed, unattributed, linear on `main`.
 
@@ -60,6 +60,21 @@ All rows graded **DONE** by the independent verification pass (code + test bodie
 
 **CI has not run on these commits** — the push gate is pending. The `api-integration` CI job already exists from M1 and will run the combined 16-suite suite.
 
+## CI evidence (automated, `origin/main`)
+
+Push `5dc9fe8..2596b88` (19 commits, one push event) triggered exactly **one** CI run — `52336047083` (<https://github.com/Hirushikanth/Seer/actions/runs/52336047083>, push, `main`, headSha `2596b88…`, 1m 18s, conclusion `success`). Per-job conclusions verified from the run logs:
+
+| Job | Conclusion | Key log evidence |
+|---|---|---|
+| `static` (40s) | success | lint/typecheck/build green; API Jest `36 passed, 36 total` / `300 passed, 300 total`; web 2; worker 2; db node:test 2 pass / 0 fail |
+| `schema-suite` (34s) | success | `RESULT passed=187 failed=0` |
+| `concurrency-suite` (30s) | success | `RESULT passed=16 failed=0` |
+| `migrations` (48s) | success | 4 migrations applied; `SCHEMA VERIFY OK` (27 tables, 24 forced RLS, 21 policies, 17 triggers, 20 functions, 5 roles, 50 audit event types); `SCHEMA PARITY OK`; 5 login roles provisioned, own-`SET ROLE` only; negative migrate `P3005` |
+| `scans` (45s) | success | `found 0 vulnerabilities` (production, root + schema); full audit gate exit 0 (18 moderate dev-only, known); OSV-Scanner `No issues found`; gitleaks `no leaks found`; Semgrep `0 findings` on 205 files |
+| `api-integration` (69s) | success | fresh pinned `postgres:16` service; 4 migrations applied; 5 roles provisioned; **`Test Suites: 16 passed, 16 total` / `Tests: 146 passed, 146 total`** |
+
+CI conservation: one run per push event (not per commit); no `workflow_dispatch`, re-runs or job reruns. Non-blocking log observations: the known dev-only `glob`/`minimatch` moderates, `osv-scanner.toml` `ignoreUntil` deprecation warning, Prisma 8.0.1 availability notice, 4 npm install-script warnings (`@parcel/watcher`, `@prisma/engines`, `esbuild`, `prisma`) — all unchanged from M1; all jobs hit the primary setup-node cache key (no cache-save races this run).
+
 ## 4. Recorded decisions (37 rulings from independent verification; all CONSISTENT unless noted)
 
 Kernel: (1) 2xx idempotency rows insert in-tx as the last statement; 4xx business failures record the canonical error body in a small post-rollback transaction — the only reading satisfying both "error bodies are stored" and "rolled-back transactions leave no row". (2) Replayed errors replay the stored `requestId` and `X-Request-Id` follows, preserving byte-identity. (3) Responses serialize via RFC 8785 canonical JSON so replays are byte-identical (jsonb key reordering defeated). (4) Non-integer JSON numbers in starred bodies → 422 (DTOs carry money as strings; only integers allowed). (5) A key on a non-starred endpoint is ignored (no catalogue code exists to reject it). (6) Request-hash preimage = `METHOD\npath\ncanonicalBody`, query stripped (starred endpoints take none). (7) **QUESTIONABLE, accepted**: an oversize stored response (>16 KB) rolls back and 500s; reachable by a valid transaction with very many tags — cap or 422 later. (8) Unarchive audited as `*.update` + `result_code: 'UNARCHIVED'` (catalogue has no unarchive actions; composite FK forbids inventing).
@@ -92,7 +107,8 @@ Integration: (26) Usage limits: all authenticated GETs count as reads (incl. M1)
 - Architecture §6.2 vs audit schema: correction events cannot carry all three IDs (single `target_id`, no ID metadata keys) — decision 16.
 - Effort note for re-estimation: M2 was estimated 10–13 focused dev-days; it was executed across 28–29 December 2026 in one orchestration (kernel → 3 parallel lanes → integration → verification), including one merge-phase defect and no verification-phase blockers.
 
-## 7. Open items before M2 can be signed off
+## 7. Sign-off
 
-1. Push `main` to `origin` (owner gate; carries the M1 docs commit `9f1cea1` plus the 17 M2 commits and this record) and verify the CI run green on all six jobs from the run logs, including the combined 16-suite `api-integration` run.
-2. No other blockers; §5 deferrals do not gate M2 sign-off.
+1. ~~Push `main` to `origin` and verify CI green~~ — **done**: push `5dc9fe8..2596b88` on 28 December 2026 (owner-approved gate); CI run `52336047083` green on all six jobs, verified from logs (§ CI evidence).
+2. No other blockers; §5 deferrals do not gate M2. **M2 is complete; M3 (Daily use) may begin.**
+3. This register's CI-evidence update is committed locally and intentionally left unpushed so it rides with the first M3 push (a docs-only push would trigger a full CI run — conserved per the owner's CI rule).

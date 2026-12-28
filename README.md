@@ -58,6 +58,12 @@ Local database: `docker-compose.yml` runs `postgres:16` on `127.0.0.1:5432` with
 | 06 | [docs/06-Implementation-Plan.md](docs/06-Implementation-Plan.md) | Accepted V0.2 | Milestones, estimates and open gates |
 | 07 | [docs/07-API-Contract.md](docs/07-API-Contract.md) | Accepted V0.2 | API contract with embedded OpenAPI 3.1.0 definition |
 | 08 | [docs/08-Security-and-Testing-Strategy.md](docs/08-Security-and-Testing-Strategy.md) | V0.2 plan | Threats, test matrix, CI gates and decisions D1/D2 |
+| 09 | [docs/09-Threat-Model.md](docs/09-Threat-Model.md) | M0 draft — owner/legal review | Threat model (TM-01–TM-28) with controls, residual risk and test references |
+| 10 | [docs/10-Data-Map-and-Retention.md](docs/10-Data-Map-and-Retention.md) | M0 draft — owner/legal review | Data map, retention schedule, processors/regions and erasure protocol summary |
+| 11 | [docs/11-DPMP-Records.md](docs/11-DPMP-Records.md) | M0 draft — owner/legal review | DPMP baseline: ROPA, complaints channel, breach runbook, review calendar, DPO assessment |
+| 12 | [docs/12-Privacy-Notice-Draft-v0.1.md](docs/12-Privacy-Notice-Draft-v0.1.md) | M0 draft — owner/legal review | Draft v0.1 privacy notice and privacy contact channel proposal |
+| 13 | [docs/13-Processor-Agreements-and-Transfer-Assessment.md](docs/13-Processor-Agreements-and-Transfer-Assessment.md) | M0 draft — owner/legal review | Processor agreement checklist, s.26 transfer instrument analysis and Gazette verification |
+| 14 | [docs/14-Hosting-Decision.md](docs/14-Hosting-Decision.md) | M0 decision recorded; provisioning pending | ADR-017 hosting decision: Render Free + Render Cron + Neon Launch + AWS S3 Object Lock |
 
 ## Schema and validation
 
@@ -79,7 +85,9 @@ schema/tests/run-pg16-docker.sh all
 
 ## Current status
 
-- Planning set is complete. No application or application-test code exists yet.
+- Planning set is complete. M0 scaffold exists (web, API, worker workspaces and tooling); no product features yet.
 - Schema harness is green locally on PGlite and PostgreSQL 16.16.
 - Planning decisions resolved 28 December 2026: **D1** revised to a limited built-in password check (reject passwords containing the username or a small built-in list of obvious common passwords; no large/downloaded blocklist); **D2** accepted — per-username recovery-code block dropped, only the per-address limit remains. See `docs/08-Security-and-Testing-Strategy.md` section 10.
-- Remaining release gates: git repository and PostgreSQL 16 CI, hosting/provider selection, WORM journal and restore drills, Argon2id benchmark on chosen host, and owner-led legal/privacy review.
+- Hosting decision recorded 28 December 2026: Render Free web + Render Cron + Neon Launch (PostgreSQL 16, Singapore) + AWS S3 Object Lock 35 days (`docs/14-Hosting-Decision.md`); accounts, provisioning and the first restore drill are still pending.
+- M0 privacy/security baseline drafts exist in `docs/09`–`docs/13` for owner-led legal review.
+- Remaining release gates: PostgreSQL 16 CI, provider provisioning and WORM bucket, restore drill, Argon2id benchmark on chosen host, and owner-led legal/privacy review.

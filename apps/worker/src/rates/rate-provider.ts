@@ -29,7 +29,8 @@ export type RateProviderErrorCode =
   | 'PARSE'
   | 'INVALID_RATE'
   | 'NO_DATA'
-  | 'PINNED_SOURCE_UNAVAILABLE';
+  | 'PINNED_SOURCE_UNAVAILABLE'
+  | 'PROVIDER_FAILURE';
 
 export class RateProviderError extends Error {
   readonly code: RateProviderErrorCode;

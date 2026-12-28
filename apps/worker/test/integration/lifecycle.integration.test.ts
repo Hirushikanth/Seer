@@ -60,16 +60,26 @@ async function withOwner<T>(fn: (client: pg.Client) => Promise<T>): Promise<T> {
   }
 }
 
+type IntegrationRole = 'lifecycle_worker' | 'eraser' | 'audit_maintenance';
+
+// Literal SET LOCAL ROLE statements from a closed whitelist (never string-built; see
+// semgrep/prisma-security.yml seer-sql-unsafe-role-concatenation).
+const ROLE_STATEMENTS: Readonly<Record<IntegrationRole, string>> = Object.freeze({
+  lifecycle_worker: 'SET LOCAL ROLE lifecycle_worker',
+  eraser: 'SET LOCAL ROLE eraser',
+  audit_maintenance: 'SET LOCAL ROLE audit_maintenance',
+});
+
 async function withRole<T>(
   url: string,
-  role: 'lifecycle_worker' | 'eraser' | 'audit_maintenance',
+  role: IntegrationRole,
   fn: (client: pg.Client) => Promise<T>,
 ): Promise<T> {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   try {
     await client.query('BEGIN');
-    await client.query(`SET LOCAL ROLE ${role}`);
+    await client.query(ROLE_STATEMENTS[role]);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;

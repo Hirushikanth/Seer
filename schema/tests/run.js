@@ -45,8 +45,18 @@ const uid = () => crypto.randomUUID();
       throw e;
     }
   };
+  // Literal SET ROLE statements from a closed whitelist (never string-built; see
+  // semgrep/prisma-security.yml seer-sql-unsafe-role-concatenation).
+  const SET_ROLE_SQL = Object.freeze({
+    app_user: 'SET ROLE app_user',
+    app_auth: 'SET ROLE app_auth',
+    lifecycle_worker: 'SET ROLE lifecycle_worker',
+    eraser: 'SET ROLE eraser',
+    audit_maintenance: 'SET ROLE audit_maintenance',
+  });
   async function withRole(role, userId, fn) {
-    await exec(`SET ROLE ${role}; SET app.user_id = '${userId}'`);
+    await exec(SET_ROLE_SQL[role]);
+    await rawQuery("SELECT set_config('app.user_id', $1, false)", [String(userId)]);
     try { return await fn(); }
     finally { await exec('RESET ROLE; RESET app.user_id'); }
   }

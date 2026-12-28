@@ -56,9 +56,19 @@ async function closeAll(...clients) {
   }
 }
 
+// Literal SET LOCAL ROLE statements from a closed whitelist (never string-built; see
+// semgrep/prisma-security.yml seer-sql-unsafe-role-concatenation).
+const SET_LOCAL_ROLE_SQL = Object.freeze({
+  app_user: 'SET LOCAL ROLE app_user',
+  app_auth: 'SET LOCAL ROLE app_auth',
+  lifecycle_worker: 'SET LOCAL ROLE lifecycle_worker',
+  eraser: 'SET LOCAL ROLE eraser',
+  audit_maintenance: 'SET LOCAL ROLE audit_maintenance',
+});
+
 async function beginAs(c, role, userId) {
   await c.query('BEGIN');
-  await c.query(`SET LOCAL ROLE ${role}`);
+  await c.query(SET_LOCAL_ROLE_SQL[role]);
   if (userId) await c.query(`SET LOCAL app.user_id = '${userId}'`);
 }
 
@@ -778,7 +788,7 @@ async function waitForLock(observer, pid, timeoutMs = 8000) {
           await c.query('SET LOCAL ROLE app_user');
           let denied = false;
           try {
-            await c.query(`SET LOCAL ROLE ${target}`);
+            await c.query(SET_LOCAL_ROLE_SQL[target]);
           } catch {
             denied = true;
           }

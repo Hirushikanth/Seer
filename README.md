@@ -9,10 +9,42 @@ The project folder keeps its original working name (`IRONVEIL`); the product is 
 ```
 .
 ├── README.md               This index
+├── apps/
+│   ├── api/                NestJS API (placeholder GET /api/v1/health)
+│   ├── web/                React, Vite, Tailwind and TanStack Query web app
+│   └── worker/             Worker process skeleton (startup heartbeat only)
 ├── docs/                   Accepted V0.2 planning set and security/testing plan
 ├── schema/                 Canonical PostgreSQL 16 schema and validation harness
-└── archive/v0.1/           Superseded V0.1 planning documents
+├── archive/v0.1/           Superseded V0.1 planning documents
+├── docker-compose.yml      Local PostgreSQL 16 dev service (127.0.0.1:5432)
+├── .env.example            Local environment template (no secrets)
+├── .nvmrc                  Node version (26.15.1)
+├── tsconfig.base.json      Shared strict TypeScript settings
+├── eslint.config.mjs       Shared ESLint flat config
+└── package.json            npm workspaces root and scripts
 ```
+
+## Development
+
+Requirements: Node 26.15.1 (see `.nvmrc`) and npm 11. Docker is not needed for lint, typecheck, build or unit tests.
+
+```sh
+nvm use               # Node 26.15.1
+npm install
+npm run dev           # API on :3000 and web on :5173 (dev server proxies /api to the API)
+npm run dev:worker    # worker placeholder logs one heartbeat and exits
+```
+
+| Script | Purpose |
+|---|---|
+| `npm run build` | Build all workspaces: API (`nest build`), web (`tsc` + `vite build`), worker (`tsc`) |
+| `npm run lint` | ESLint flat config across all workspaces |
+| `npm run typecheck` | `tsc --noEmit` in every workspace |
+| `npm test` | Jest unit tests (API) and Vitest unit tests (web, worker) |
+| `npm run dev` / `dev:web` / `dev:api` / `dev:worker` | Local development processes |
+| `npm run db:up` / `npm run db:down` | Start or stop the local PostgreSQL 16 container |
+
+Local database: `docker-compose.yml` runs `postgres:16` on `127.0.0.1:5432` with local-only credentials. The schema harness in `schema/` uses port 55432, so the two do not clash. Copy `.env.example` to `.env` for `DATABASE_URL` and `PORT`; `.env` is gitignored. Prisma and database migrations are not set up yet.
 
 ## Documents
 

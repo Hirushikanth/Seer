@@ -546,6 +546,18 @@ const uid = () => crypto.randomUUID();
     if (rows.length !== 2 || rows.some(r => r.user_id === u2) || !rows.some(r => r.user_id === null) || !rows.some(r => r.user_id === u1)) throw new Error(JSON.stringify(rows));
   }));
   await expectFail('app_user cannot insert a fetched global rate', () => withRole('app_user', u1, () => q(`INSERT INTO exchange_rates (base,quote,rate_date,rate,source) VALUES ('USD','LKR','2026-01-10',300,'FETCHED')`)));
+  await expectOk('exchange_rates.rate_insert_fetched policy targets lifecycle_worker INSERT with global non-manual check', async () => {
+    const rows = await q(`SELECT permissive, roles::text AS roles, cmd, qual, with_check FROM pg_policies
+      WHERE schemaname='public' AND tablename='exchange_rates' AND policyname='rate_insert_fetched'`);
+    if (rows.length !== 1) throw new Error(`expected one policy row, got ${rows.length}`);
+    const p = rows[0];
+    if (p.permissive !== 'PERMISSIVE' || p.roles !== '{lifecycle_worker}' || p.cmd !== 'INSERT' || p.qual !== null
+        || !/user_id IS NULL/.test(p.with_check || '') || !/source <> 'MANUAL'/.test(p.with_check || '')) throw new Error(JSON.stringify(p));
+  });
+  await expectOk('lifecycle_worker inserts a global fetched rate through rate_insert_fetched', () => withRole('lifecycle_worker', null, () => q(
+    `INSERT INTO exchange_rates (base,quote,rate_date,rate,source) VALUES ('EUR','LKR','2026-01-11',331,'CBSL')`)));
+  await expectFail('duplicate global fetched rate for the same source is rejected', () => withRole('lifecycle_worker', null, () => q(
+    `INSERT INTO exchange_rates (base,quote,rate_date,rate,source) VALUES ('EUR','LKR','2026-01-11',332,'CBSL')`)));
 
   // ---------- idempotency ----------
   await expectOk('idempotency key is scoped: same key in two scopes is allowed', async () => {

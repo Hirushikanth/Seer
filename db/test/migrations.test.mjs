@@ -16,6 +16,7 @@ const EXPECTED_MIGRATIONS = [
   '20261228000002_reference_data',
   '20261228000003_triggers',
   '20261228000004_roles_rls',
+  '20261228000005_rate_fetch_policy',
 ];
 
 const ROLE_MAPPING = [

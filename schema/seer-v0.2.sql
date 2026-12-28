@@ -1547,6 +1547,8 @@ CREATE POLICY rate_change_manual ON exchange_rates FOR UPDATE
   WITH CHECK (user_id = app_user_id() AND source = 'MANUAL');
 CREATE POLICY rate_delete_manual ON exchange_rates FOR DELETE
   USING (user_id = app_user_id() AND source = 'MANUAL');
+CREATE POLICY rate_insert_fetched ON exchange_rates FOR INSERT TO lifecycle_worker
+  WITH CHECK (user_id IS NULL AND source <> 'MANUAL');
 
 -- Audit history is write-only for request roles. Only eraser/maintenance (BYPASSRLS) can change it.
 ALTER TABLE audit_events ENABLE ROW LEVEL SECURITY;

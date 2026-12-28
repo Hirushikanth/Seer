@@ -62,6 +62,7 @@ const EXPECTED_MIGRATIONS = [
   '20261228000002_reference_data',
   '20261228000003_triggers',
   '20261228000004_roles_rls',
+  '20261228000005_rate_fetch_policy',
 ];
 
 const failures = [];
@@ -97,11 +98,19 @@ try {
     check(row && !row.relrowsecurity && !row.relforcerowsecurity, `${t} must not have RLS`);
   }
 
-  const policies = (await q(`SELECT tablename, policyname FROM pg_policies WHERE schemaname = 'public'`))
-    .map((r) => `${r.tablename}.${r.policyname}`).sort();
-  check(policies.length === 21, `expected 21 policies, found ${policies.length}`);
+  const policyRows = await q(`SELECT tablename, policyname, permissive, roles::text AS roles, cmd, qual, with_check
+    FROM pg_policies WHERE schemaname = 'public'`);
+  const policies = policyRows.map((r) => `${r.tablename}.${r.policyname}`).sort();
+  check(policies.length === 22, `expected 22 policies, found ${policies.length}`);
   check(policies.includes('users.users_self') && policies.includes('audit_events.audit_insert_only'), 'core policies missing');
   check(policies.includes('exchange_rates.rate_read') && policies.includes('exchange_rates.rate_delete_manual'), 'exchange-rate policies missing');
+  check(policies.includes('exchange_rates.rate_insert_fetched'), 'exchange_rates.rate_insert_fetched policy missing');
+  const rateInsert = policyRows.find((r) => r.tablename === 'exchange_rates' && r.policyname === 'rate_insert_fetched');
+  check(rateInsert && rateInsert.permissive === 'PERMISSIVE' && rateInsert.roles === '{lifecycle_worker}'
+    && rateInsert.cmd === 'INSERT' && rateInsert.qual === null
+    && /user_id IS NULL/.test(rateInsert.with_check ?? '')
+    && /source <> 'MANUAL'/.test(rateInsert.with_check ?? ''),
+    'exchange_rates.rate_insert_fetched policy shape mismatch');
   for (const t of ['accounts', 'categories', 'tags', 'ledger_accounts', 'transactions', 'transaction_drafts', 'postings',
     'transaction_tags', 'budgets', 'idempotency_keys', 'recovery_codes', 'trusted_devices', 'sessions',
     'device_reset_requests', 'corrections']) {
@@ -184,7 +193,7 @@ try {
   check(await tablePriv('audit_maintenance', 'audit_events', 'DELETE'), 'audit_maintenance must delete old audit_events');
   check(!(await tablePriv('audit_maintenance', 'users', 'SELECT')), 'audit_maintenance can read users');
 
-  // Prisma migration ledger: all four migrations applied and finished, and no runtime role can read it.
+  // Prisma migration ledger: all migrations applied and finished, and no runtime role can read it.
   const ledgerExists = (await q(`SELECT to_regclass('public._prisma_migrations') IS NOT NULL AS ok`))[0].ok;
   check(ledgerExists, '_prisma_migrations is missing; apply migrations with `prisma migrate deploy` first');
   if (ledgerExists) {
@@ -211,4 +220,4 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(`  - ${failure}`);
   process.exit(1);
 }
-console.log('SCHEMA VERIFY OK: 27 tables, 24 with forced RLS, 21 policies, 17 triggers, 20 functions, 5 roles, 10 currencies, 50 audit event types, 7 metadata keys, 4 applied migrations');
+console.log('SCHEMA VERIFY OK: 27 tables, 24 with forced RLS, 22 policies, 17 triggers, 20 functions, 5 roles, 10 currencies, 50 audit event types, 7 metadata keys, 5 applied migrations');

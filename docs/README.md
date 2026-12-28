@@ -6,7 +6,7 @@ Documentation for **Seer** (planning baseline V0.2), organized by category and s
 
 1. **Planning baseline** — start with [01 PRD](planning/01-PRD.md), then domain model and architecture ([02](planning/02-Domain-Model.md), [03](planning/03-System-Architecture.md)), database design ([04](planning/04-Database-Design.md)), decisions ([05](planning/05-ADRs.md)), implementation plan ([06](planning/06-Implementation-Plan.md)), API contract ([07](planning/07-API-Contract.md)) and security/testing strategy ([08](planning/08-Security-and-Testing-Strategy.md)).
 2. **Security, privacy & compliance** — draft baseline for owner and legal review ([09](compliance/09-Threat-Model.md)–[13](compliance/13-Processor-Agreements-and-Transfer-Assessment.md)).
-3. **Decisions & records** — hosting decision and current M0/M1/M2 records ([14](records/14-Hosting-Decision.md)–[18](records/18-M2-Status-and-Evidence.md)).
+3. **Decisions & records** — hosting decision and current M0–M3 records ([14](records/14-Hosting-Decision.md)–[19](records/19-M3-Status-and-Evidence.md)).
 
 ## Planning baseline (`planning/`)
 
@@ -45,7 +45,8 @@ Decisions, implementation and status records (documents 14–16).
 | 15 | [records/15-Database-Migrations-and-CI.md](records/15-Database-Migrations-and-CI.md) | M0 implementation record | Prisma + SQL migrations, role provisioning, local PostgreSQL 16 checks and CI jobs/scanners |
 | 16 | [records/16-M0-Status-and-Evidence.md](records/16-M0-Status-and-Evidence.md) | M0 status board | Per-item M0 status, CI run evidence, open items and deferrals |
 | 17 | [records/17-M1-Status-and-Evidence.md](records/17-M1-Status-and-Evidence.md) | M1 status board | Per-item M1 status, local test evidence, recorded decisions, deferrals and the verification-found sign-in defect fix |
-| 18 | [records/18-M2-Status-and-Evidence.md](records/18-M2-Status-and-Evidence.md) | M2 status board (local evidence; CI run pending push gate) | Per-item M2 status, 37 verification rulings, recorded decisions, deferrals and the merge-phase cross-suite contamination fix |
+| 18 | [records/18-M2-Status-and-Evidence.md](records/18-M2-Status-and-Evidence.md) | M2 status board | Per-item M2 status, 37 verification rulings, recorded decisions, deferrals and the merge-phase cross-suite contamination fix |
+| 19 | [records/19-M3-Status-and-Evidence.md](records/19-M3-Status-and-Evidence.md) | M3 status board (local evidence; CI run pending push gate) | Per-item M3 status incl. owner-scoped auth screens, 30 verification rulings, the CSP report-uri amendment, restart reconciliation and the post-M2 re-estimation ruling |
 
 ## Conventions
 

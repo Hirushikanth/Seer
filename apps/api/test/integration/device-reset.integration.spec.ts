@@ -736,6 +736,142 @@ describe('trusted devices and device-reset state machine (PostgreSQL 16, booted 
     expect(newSignin.status).toBe(200);
   });
 
+  it('slides trusted-device expiry on device-authenticated use and reissues the 90-day cookie', async () => {
+    const user = await signupUser(server, config);
+    const device = await createTrustedDevice(server, config, user, {
+      name: 'Phone',
+      platform: 'iOS',
+    });
+    const seeded = await withOwnerClient(async (client) => {
+      const result = await client.query<{
+        created_at: Date;
+        last_used_at: Date;
+        expires_at: Date;
+      }>(
+        `UPDATE trusted_devices
+            SET created_at = now() - interval '89 days',
+                expires_at = now() + interval '1 day'
+          WHERE id = $1
+        RETURNING created_at, last_used_at, expires_at`,
+        [device.device.id],
+      );
+      return result.rows[0] as {
+        created_at: Date;
+        last_used_at: Date;
+        expires_at: Date;
+      };
+    });
+    expect(seeded.expires_at.getTime() - seeded.created_at.getTime()).toBe(90 * 86_400_000);
+
+    // Session-authenticated GET /trusted-devices only marks current; it does not slide expiry.
+    const listed = await request(server)
+      .get('/api/v1/trusted-devices')
+      .set('Cookie', `${user.cookie}; ${device.cookie}`);
+    expect(listed.status).toBe(200);
+    const afterList = await ownerQuery<{ expires_at: Date; last_used_at: Date }>(
+      'SELECT expires_at, last_used_at FROM trusted_devices WHERE id = $1',
+      [device.device.id],
+    );
+    expect(afterList[0]?.expires_at.getTime()).toBe(seeded.expires_at.getTime());
+    expect(afterList[0]?.last_used_at.getTime()).toBe(seeded.last_used_at.getTime());
+
+    // A device-cookie-authenticated request slides last_used_at and expires_at to ~now + 90 days.
+    const started = Date.now();
+    const used = await devicePost('/api/v1/auth/device-reset', device);
+    expect(used.status).toBe(202);
+    const reissued = findSetCookie(used, '__Host-seer_device') as string | undefined;
+    expect(reissued).toBeDefined();
+    expect(reissued).toContain(`__Host-seer_device=${device.token};`);
+    expect(reissued).toContain('Max-Age=7776000');
+    expect(reissued).toContain('Path=/');
+    expect(reissued).toContain('Secure');
+    expect(reissued).toContain('HttpOnly');
+    expect(reissued).toContain('SameSite=Lax');
+    expect(reissued).not.toContain('Domain=');
+
+    const rows = await ownerQuery<{ expires_at: Date; last_used_at: Date; created_at: Date }>(
+      'SELECT created_at, last_used_at, expires_at FROM trusted_devices WHERE id = $1',
+      [device.device.id],
+    );
+    const row = rows[0] as { expires_at: Date; last_used_at: Date; created_at: Date };
+    const expectedExpiry = started + 90 * 86_400_000;
+    expect(row.expires_at.getTime()).toBeGreaterThan(seeded.expires_at.getTime());
+    expect(Math.abs(row.expires_at.getTime() - expectedExpiry)).toBeLessThan(10_000);
+    expect(Math.abs(row.last_used_at.getTime() - started)).toBeLessThan(10_000);
+    // The slide keeps the schema CHECK (expires_at > created_at) satisfied.
+    expect(row.expires_at.getTime()).toBeGreaterThan(row.created_at.getTime());
+
+    // GET /auth/device-reset is also a device-authenticated path and reissues the cookie.
+    const fetched = await deviceGet('/api/v1/auth/device-reset', device);
+    expect(fetched.status).toBe(200);
+    expect(findSetCookie(fetched, '__Host-seer_device')).toContain('Max-Age=7776000');
+  });
+
+  it('rejects an expired unused device cookie with 401 and does not slide its expiry', async () => {
+    const user = await signupUser(server, config);
+    const device = await createTrustedDevice(server, config, user, {
+      name: 'Phone',
+      platform: 'iOS',
+    });
+    const seeded = await withOwnerClient(async (client) => {
+      const result = await client.query<{
+        created_at: Date;
+        last_used_at: Date;
+        expires_at: Date;
+      }>(
+        `UPDATE trusted_devices
+            SET created_at = now() - interval '91 days',
+                expires_at = (now() - interval '91 days') + interval '90 days'
+          WHERE id = $1
+        RETURNING created_at, last_used_at, expires_at`,
+        [device.device.id],
+      );
+      return result.rows[0] as {
+        created_at: Date;
+        last_used_at: Date;
+        expires_at: Date;
+      };
+    });
+    expect(seeded.expires_at.getTime() - seeded.created_at.getTime()).toBe(90 * 86_400_000);
+
+    const rejected = await deviceGet('/api/v1/auth/device-reset', device);
+    expect(rejected.status).toBe(401);
+    expect((rejected.body as { error: { code: string } }).error.code).toBe('UNAUTHENTICATED');
+    expect(findSetCookie(rejected, '__Host-seer_device')).toContain('Max-Age=0');
+
+    const rows = await ownerQuery<{ expires_at: Date; last_used_at: Date }>(
+      'SELECT expires_at, last_used_at FROM trusted_devices WHERE id = $1',
+      [device.device.id],
+    );
+    expect(rows[0]?.expires_at.getTime()).toBe(seeded.expires_at.getTime());
+    expect(rows[0]?.last_used_at.getTime()).toBe(seeded.last_used_at.getTime());
+  });
+
+  it('ignores Idempotency-Key on POST /auth/device-reset/complete (no replay header, no idempotency rows)', async () => {
+    const user = await signupUser(server, config);
+    const device = await createTrustedDevice(server, config, user, {
+      name: 'Phone',
+      platform: 'iOS',
+    });
+    await insertPendingReset(user.userId, device.device.id, `now() - interval '49 hours'`);
+
+    const completed = await request(server)
+      .post('/api/v1/auth/device-reset/complete')
+      .set('Origin', config.appOrigin)
+      .set('Cookie', device.cookie)
+      .set('Idempotency-Key', 'ABCDEFGHIJKLMNOPQRSTUV')
+      .send({ newPassword: NEW_PASSWORD });
+    expect(completed.status).toBe(200);
+    expect(completed.headers['idempotency-replayed']).toBeUndefined();
+    expect((completed.body as { recoveryCodes: string[] }).recoveryCodes).toHaveLength(10);
+
+    const idempotencyRows = await ownerQuery<{ count: number }>(
+      'SELECT count(*)::int AS count FROM idempotency_keys WHERE user_id = $1',
+      [user.userId],
+    );
+    expect(idempotencyRows[0]?.count).toBe(0);
+  });
+
   it('cancels a pending reset via an older reauthenticated session, password sign-in and recovery-code use', async () => {
     const user = await signupUser(server, config);
     const device = await createTrustedDevice(server, config, user, {

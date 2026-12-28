@@ -14,7 +14,7 @@ import {
   DeviceResetService,
 } from './device-reset.service.js';
 import { DEVICE_RESET_WAIT_MS, DEVICE_RESET_WINDOW_MS } from './auth.constants.js';
-import type { DeviceContext } from './auth.types.js';
+import type { AuthQueryExecutor, DeviceContext } from './auth.types.js';
 
 const CONFIG = testConfig();
 const USER_ID = '22222222-2222-4222-8222-222222222222';
@@ -74,9 +74,10 @@ describe('DeviceResetService', () => {
       expect(empty.code).toBe('UNAUTHENTICATED');
     });
 
-    it('hashes the cookie, filters revoked/expired rows, updates last_used_at and exposes device + user', async () => {
+    it('hashes the cookie, filters revoked/expired rows, slides last_used_at + expires_at and exposes device + user', async () => {
       const token = 'device-cookie-token';
       const now = Date.UTC(2026, 5, 1, 12, 0, 0);
+      const slidExpiry = new Date(now + 90 * 86_400_000);
       const runtime = new FakeIdentityRuntime((text, values) => {
         if (text.includes('FROM trusted_devices td')) {
           expect(Buffer.from(values[0] as Buffer).equals(hashToken(token))).toBe(true);
@@ -100,8 +101,10 @@ describe('DeviceResetService', () => {
             ],
           };
         }
-        if (text.startsWith('UPDATE trusted_devices SET last_used_at')) {
-          return { rows: [{ last_used_at: new Date(now) }] };
+        if (text.startsWith('UPDATE trusted_devices')) {
+          return {
+            rows: [{ last_used_at: new Date(now), expires_at: slidExpiry }],
+          };
         }
         return undefined;
       });
@@ -118,19 +121,23 @@ describe('DeviceResetService', () => {
         platform: 'iOS',
       });
       expect(context.device.lastUsedAt.getTime()).toBe(now);
+      expect(context.device.expiresAt.getTime()).toBe(slidExpiry.getTime());
       expect(context.user).toMatchObject({ id: USER_ID, username: 'Alice_1' });
       expect(context.rawToken).toBe(token);
       const update = runtime.queries.find((q) =>
-        q.text.startsWith('UPDATE trusted_devices SET last_used_at'),
+        q.text.startsWith('UPDATE trusted_devices'),
       );
-      expect(update?.values).toEqual([DEVICE_ID, new Date(now)]);
+      expect(update?.text).toContain('SET last_used_at = $2, expires_at = $3');
+      expect(update?.text).toContain('WHERE id = $1');
+      expect(update?.values).toEqual([DEVICE_ID, new Date(now), slidExpiry]);
     });
 
-    it('rejects an unknown, revoked or expired device token with 401', async () => {
+    it('rejects an unknown, revoked or expired device token with 401 without writing', async () => {
       const runtime = new FakeIdentityRuntime(() => undefined);
       const service = new DeviceResetService(runtime);
       const error = await expectSeerError(service.resolveDevice('nope'));
       expect(error).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+      expect(runtime.queries.some((q) => q.text.startsWith('UPDATE trusted_devices'))).toBe(false);
     });
   });
 
@@ -639,6 +646,88 @@ describe('DeviceResetService', () => {
           metadata: { scope: 'device_reset' },
         }),
       ]);
+    });
+
+    it('rolls back the whole completion on a mid-transaction fault after the password update', async () => {
+      const state = {
+        passwordHash: 'original-hash',
+        resetStatus: 'PENDING',
+        sessionsRevoked: false,
+        devicesRevoked: false,
+        codesRevoked: false,
+        codesInserted: false,
+      };
+      class TxRollbackRuntime extends FakeIdentityRuntime {
+        override async withAuthTx<T>(
+          fn: (client: AuthQueryExecutor) => Promise<T>,
+        ): Promise<T> {
+          const snapshot = { ...state };
+          try {
+            return await super.withAuthTx(fn);
+          } catch (error) {
+            // Simulate PostgreSQL transaction rollback for the in-memory fixture.
+            Object.assign(state, snapshot);
+            throw error;
+          }
+        }
+      }
+      const runtime = new TxRollbackRuntime((text, values) => {
+        if (text.startsWith('SELECT id, user_id, device_id, status')) {
+          return { rows: [resetRow()] };
+        }
+        if (text.startsWith('SELECT id FROM users')) return { rows: [{ id: USER_ID }] };
+        if (text.startsWith('UPDATE users SET password_hash')) {
+          state.passwordHash = values[1] as string;
+          return { rows: [{ id: USER_ID }] };
+        }
+        if (
+          text.startsWith('UPDATE device_reset_requests') &&
+          text.includes("SET status = 'COMPLETED'")
+        ) {
+          state.resetStatus = 'COMPLETED';
+          return { rows: [{ id: RESET_ID }] };
+        }
+        if (text.startsWith('UPDATE sessions')) {
+          state.sessionsRevoked = true;
+          return { rows: [] };
+        }
+        if (text.startsWith('UPDATE trusted_devices')) {
+          state.devicesRevoked = true;
+          return { rows: [] };
+        }
+        if (text.startsWith('UPDATE recovery_codes')) {
+          state.codesRevoked = true;
+          return { rows: [] };
+        }
+        if (text.startsWith('INSERT INTO recovery_codes')) {
+          state.codesInserted = true;
+          throw new Error('injected fault after password update');
+        }
+        return undefined;
+      });
+      await expect(
+        new DeviceResetService(runtime).completeReset(
+          makeDeviceContext(),
+          { newPassword: STRONG_PASSWORD },
+          requestMeta(),
+        ),
+      ).rejects.toThrow('injected fault after password update');
+
+      expect(state).toEqual({
+        passwordHash: 'original-hash',
+        resetStatus: 'PENDING',
+        sessionsRevoked: false,
+        devicesRevoked: false,
+        codesRevoked: false,
+        codesInserted: false,
+      });
+      expect(runtime.auditWithinTxEvents).toHaveLength(0);
+      const writeQueries = runtime.queries.filter(
+        (q) =>
+          q.text.startsWith('UPDATE') || q.text.startsWith('INSERT'),
+      );
+      expect(writeQueries.length).toBeGreaterThanOrEqual(5);
+      expect(new Set(writeQueries.map((q) => q.tx)).size).toBe(1);
     });
 
     it('maps trigger backstops SE108 -> RESET_NOT_READY, SE109 -> RESET_EXPIRED and SE107 -> RESET_NOT_PENDING', async () => {

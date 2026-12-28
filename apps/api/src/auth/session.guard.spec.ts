@@ -154,8 +154,11 @@ describe('DeviceAuthGuard', () => {
     return { resolveDevice: resolve } as unknown as DeviceResetService;
   }
 
-  it('attaches the resolved device and leaves cookies untouched on success', async () => {
-    const deviceContext = { device: { id: 'device-id' } } as DeviceContext;
+  it('attaches the resolved device and reissues the 90-day cookie on success', async () => {
+    const deviceContext = {
+      device: { id: 'device-id' },
+      rawToken: 'raw-device-token',
+    } as DeviceContext;
     const handler = jest.fn(async () => deviceContext);
     const guard = new DeviceAuthGuard(fakeDevices(handler));
     const { context, setHeader, request } = deviceContextFor({
@@ -166,7 +169,10 @@ describe('DeviceAuthGuard', () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(handler).toHaveBeenCalledWith('raw-device-token');
     expect(request.deviceAuth).toBe(deviceContext);
-    expect(setHeader).not.toHaveBeenCalled();
+    expect(setHeader).toHaveBeenCalledWith(
+      'Set-Cookie',
+      '__Host-seer_device=raw-device-token; Max-Age=7776000; Path=/; Secure; HttpOnly; SameSite=Lax',
+    );
   });
 
   it('rejects a missing or invalid device cookie with 401 and clears __Host-seer_device', async () => {
@@ -190,7 +196,10 @@ describe('DeviceAuthGuard', () => {
   });
 
   it('does not require a CSRF token on unsafe device requests', async () => {
-    const deviceContext = { device: { id: 'device-id' } } as DeviceContext;
+    const deviceContext = {
+      device: { id: 'device-id' },
+      rawToken: 'raw-device-token',
+    } as DeviceContext;
     const guard = new DeviceAuthGuard(fakeDevices(async () => deviceContext));
     const { context, request } = deviceContextFor({
       method: 'POST',

@@ -11,6 +11,7 @@ import { SeerError } from '../common/errors/index.js';
 import {
   DEVICE_RESET_WAIT_MS,
   DEVICE_RESET_WINDOW_MS,
+  DEVICE_TTL_MS,
   IDENTITY_RUNTIME,
 } from './auth.constants.js';
 import { loadDeviceResetLimitConfig, type DeviceResetLimitConfig } from './auth-limits.js';
@@ -150,8 +151,8 @@ export class DeviceResetService {
   }
 
   // Device cookie resolution under app_auth: SHA-256 hash lookup against trusted_devices, only
-  // non-revoked, non-expired rows, updating last_used_at in the same transaction. Exposes the
-  // device row and its user to the device-auth routes.
+  // non-revoked, non-expired rows, sliding last_used_at and expires_at (90 days unused, PRD
+  // AUTH-6) in the same transaction. Exposes the device row and its user to device-auth routes.
   async resolveDevice(rawToken: string | undefined): Promise<DeviceContext> {
     if (rawToken === undefined || rawToken === '') {
       throw SeerError.fromCode('UNAUTHENTICATED');
@@ -159,6 +160,7 @@ export class DeviceResetService {
     const tokenHash = hashToken(rawToken);
     const nowMs = this.runtime.now();
     const now = new Date(nowMs);
+    const nextExpiry = new Date(nowMs + DEVICE_TTL_MS);
 
     const joined = await withMappedDatabaseErrors(() =>
       this.runtime.withAuthTx(async (client) => {
@@ -177,11 +179,18 @@ export class DeviceResetService {
         );
         const row = result.rows[0];
         if (row === undefined) return null;
-        const touched = await client.query<{ last_used_at: Date }>(
-          `UPDATE trusted_devices SET last_used_at = $2 WHERE id = $1 RETURNING last_used_at`,
-          [row.id, now],
+        const touched = await client.query<{ last_used_at: Date; expires_at: Date }>(
+          `UPDATE trusted_devices
+              SET last_used_at = $2, expires_at = $3
+            WHERE id = $1
+          RETURNING last_used_at, expires_at`,
+          [row.id, now, nextExpiry],
         );
-        return { row, lastUsedAt: touched.rows[0]?.last_used_at ?? row.last_used_at };
+        return {
+          row,
+          lastUsedAt: touched.rows[0]?.last_used_at ?? row.last_used_at,
+          expiresAt: touched.rows[0]?.expires_at ?? row.expires_at,
+        };
       }),
     );
 
@@ -195,7 +204,7 @@ export class DeviceResetService {
         platform: row.platform,
         createdAt: row.created_at,
         lastUsedAt: joined.lastUsedAt,
-        expiresAt: row.expires_at,
+        expiresAt: joined.expiresAt,
       },
       user: toUserDto({
         id: row.user_id,
